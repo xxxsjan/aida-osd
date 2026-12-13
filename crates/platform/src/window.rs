@@ -1,9 +1,11 @@
 use raw_window_handle::{RawWindowHandle, Win32WindowHandle};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::{HRGN, RDW_FRAME, RDW_INVALIDATE, RedrawWindow};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    ClientToScreen, HRGN, RDW_FRAME, RDW_INVALIDATE, RedrawWindow,
+};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    GetWindowRect, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
 };
 
 const WM_NCPAINT: u32 = 0x0085;
@@ -63,6 +65,50 @@ pub fn set_topmost(handle: RawWindowHandle) -> bool {
             0,
             0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        )
+        .is_ok()
+    }
+}
+
+/// 读取窗口客户区左上角的屏幕坐标（物理像素）。
+pub fn client_origin(handle: RawWindowHandle) -> Option<(i32, i32)> {
+    let RawWindowHandle::Win32(Win32WindowHandle { hwnd, .. }) = handle else {
+        return None;
+    };
+    let hwnd = HWND(hwnd.get() as *mut core::ffi::c_void);
+
+    unsafe {
+        let mut point = POINT { x: 0, y: 0 };
+        if !ClientToScreen(hwnd, &mut point).as_bool() {
+            return None;
+        }
+        Some((point.x, point.y))
+    }
+}
+
+/// 在保留窗口边框偏移的前提下平移窗口（像素为单位，屏幕坐标系）。
+pub fn move_window_by(handle: RawWindowHandle, dx: i32, dy: i32) -> bool {
+    if dx == 0 && dy == 0 {
+        return true;
+    }
+    let RawWindowHandle::Win32(Win32WindowHandle { hwnd, .. }) = handle else {
+        return false;
+    };
+    let hwnd = HWND(hwnd.get() as *mut core::ffi::c_void);
+
+    unsafe {
+        let mut rect = RECT::default();
+        if GetWindowRect(hwnd, &mut rect).is_err() {
+            return false;
+        }
+        SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            rect.left + dx,
+            rect.top + dy,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOACTIVATE,
         )
         .is_ok()
     }

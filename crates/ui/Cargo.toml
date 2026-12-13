@@ -6,8 +6,10 @@ edition.workspace = true
 [dependencies]
 xn-model.workspace = true
 xn-hot.workspace = true
+xn-platform.workspace = true
 gpui.workspace = true
 crossbeam-channel.workspace = true
+raw-window-handle.workspace = true
 hot-lib-reloader = { version = "0.8", optional = true }
 
 [features]

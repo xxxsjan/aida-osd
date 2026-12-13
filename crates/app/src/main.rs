@@ -41,7 +41,7 @@ fn main() {
         let (tx, rx) = bounded::<SystemSnapshot>(2);
         thread::spawn(move || sampling_loop(tx));
 
-        let opening = cx.open_window(monitor_options(), {
+        let opening = cx.open_window(monitor_options(cx), {
             let config = config.clone();
             let sensors = sensors.clone();
             let open_config = open_config.clone();
@@ -204,12 +204,29 @@ fn make_open_config(
     })
 }
 
-fn monitor_options() -> WindowOptions {
-    WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds {
+fn monitor_options(cx: &App) -> WindowOptions {
+    let width = px(640.0);
+    let height = px(44.0);
+    let margin = px(8.0);
+    // 初始停靠在屏幕顶部水平中央，仿灵动岛；实际宽度在首帧渲染后由内容决定
+    let bounds = cx
+        .primary_display()
+        .map(|display| {
+            let area = display.visible_bounds();
+            Bounds {
+                origin: point(
+                    area.origin.x + (area.size.width - width) / 2.0,
+                    area.origin.y + margin,
+                ),
+                size: size(width, height),
+            }
+        })
+        .unwrap_or(Bounds {
             origin: point(px(100.0), px(100.0)),
-            size: size(px(640.0), px(44.0)),
-        })),
+            size: size(width, height),
+        });
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
             title: Some("xn-monitor".into()),
             appears_transparent: true,

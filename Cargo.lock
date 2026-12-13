@@ -6736,8 +6736,10 @@ dependencies = [
  "crossbeam-channel",
  "gpui-pre",
  "hot-lib-reloader",
+ "raw-window-handle",
  "xn-hot",
  "xn-model",
+ "xn-platform",
 ]
 
 [[package]]
