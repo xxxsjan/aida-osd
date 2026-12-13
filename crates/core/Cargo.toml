@@ -1,0 +1,10 @@
+[package]
+name = "xn-core"
+version.workspace = true
+edition.workspace = true
+build = "build.rs"
+
+[dependencies]
+xn-model.workspace = true
+windows.workspace = true
+thiserror.workspace = true

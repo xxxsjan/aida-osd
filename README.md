@@ -1,0 +1,72 @@
+# xn-monitor
+
+Windows 桌面实时监控工具。以悬浮窗显示网速、CPU、内存、GPU 与温度数据，提供独立配置窗口与系统托盘入口。参考 [TrafficMonitor](https://github.com/zhongyang219/TrafficMonitor) 的采集口径实现，架构参考 Argus / Arke 的多 crate 分层。
+
+## 技术栈
+
+| 层面 | 技术 |
+|---|---|
+| 语言 | Rust 1.100+，edition 2024（由 `rust-toolchain.toml` 固定） |
+| GUI | `gpui-pre` 0.3.16 + `gpui-pre-platform` 0.3.16，GPUI 原生自绘 |
+| 系统 API | `windows` crate 0.58（Win32/PDH） |
+| 温度采集 | C++/CLI 桥接 + LibreHardwareMonitorLib.dll |
+| 托盘 | `tray-icon` 0.28 + `muda` 0.22 |
+| 线程通信 | `crossbeam-channel` |
+| 配置持久化 | `serde` + `serde_json`，存于 `%APPDATA%\xn-monitor\config.json` |
+
+## 架构
+
+```text
+crates/
+  model/     快照模型、显示配置与 JSON 持久化
+  core/      Windows 采集器、PDH、网卡、CPU/内存/GPU、温度桥接
+  platform/  系统托盘与窗口平台适配（置顶）
+  ui/        GPUI 视图、主题、组件、格式化与历史序列
+  app/       启动入口：采集线程、GPUI Application、窗口编排
+native/       C++/CLI 温度桥接源码与构建脚本
+```
+
+采集代码保持原有实现：网速使用 `GetIfTable` 差分，CPU 使用 PDH 并降级到 `GetSystemTimes`，内存使用 `GlobalMemoryStatusEx`，GPU 使用 PDH GPU Engine 计数器，温度经 C++/CLI 桥接读取 LibreHardwareMonitor。
+
+## 功能
+
+- 悬浮窗：无边框、半透明、置顶、可拖动的单行横条，按网速 / CPU / 内存 / GPU / 主板横向排列；数值随负载或温度变色，宽度随勾选项自动调整
+- CPU 页可选：E核占用/频率、温度、占用率、热功耗、风扇转速、频率、电压；功耗/电压/风扇依赖 LibreHardwareMonitor 传感器，通常需要管理员权限，缺失时显示 `--`；风扇优先匹配含 CPU 的传感器，找不到时取主板风扇最大值
+- 配置窗口：独立原生窗口，勾选要显示的数据项，应用后保存到本地
+- 系统托盘：左键点击或右键菜单“设置”重新打开配置窗口；右键“退出”关闭程序
+- 首次运行（无配置文件）自动弹出配置窗口；此后直接显示悬浮窗。右键悬浮窗可重新打开配置。
+
+> CPU / 主板温度读取硬件传感器通常需要管理员权限；未授权时对应项显示 `--`。GPU 温度一般无需管理员权限。
+
+## 构建与运行
+
+环境要求：Rust 工具链；重新编译温度桥接时需要 Visual Studio 2022（C++/CLI 支持 + .NET Framework 4.8 SDK）。
+
+```bat
+:: 日常启动
+start.bat
+
+:: 开发监听：crates/ 与 Cargo.toml 变化后自动重建并重启
+start.bat dev
+
+:: 直接使用 Cargo
+cargo run -p xn-monitor
+
+:: 若修改了温度桥接源码
+cd native
+build.bat
+cd ..
+cargo build -p xn-monitor
+```
+
+`start.bat dev` 使用仓库自带的 `scripts/dev.ps1` 监听，不依赖 `cargo-watch`：构建失败时保留当前运行实例，构建成功后从 cargo target 目录下的 `dev-runs/xn-monitor` 独立副本重启，避免 Windows 锁定正在运行的 exe。
+
+`crates/core/build.rs` 会把 `ohm_bridge.dll` 与 `LibreHardwareMonitorLib.dll` 复制到可执行文件目录；程序运行时需要这两个 DLL 同目录。仓库根目录已附带预编译 DLL，通常无需重新编译桥接。
+
+## 质量检查
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo check --workspace --all-targets
+```

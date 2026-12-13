@@ -1,0 +1,153 @@
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
+use crossbeam_channel::bounded;
+use gpui::{
+    AnyWindowHandle, App, AppContext, Bounds, Entity, TaskExt, TitlebarOptions,
+    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, point, px, size,
+};
+use gpui_platform::application;
+use raw_window_handle::HasWindowHandle as _;
+use xn_core::{AdapterSelection, Collector};
+use xn_model::{DisplayConfig, SystemSnapshot};
+use xn_platform::{TrayAction, set_topmost, tray};
+use xn_ui::{ConfigView, MonitorView, OpenConfig};
+
+#[derive(Default)]
+struct WindowRegistry {
+    config: Option<AnyWindowHandle>,
+}
+
+fn main() {
+    application().run(|cx: &mut App| {
+        tray::init();
+
+        let first_run = !DisplayConfig::path().exists();
+        let config = cx.new(|_| DisplayConfig::load());
+        let windows = cx.new(|_| WindowRegistry::default());
+        let open_config = make_open_config(config.clone(), windows);
+
+        let (tx, rx) = bounded::<SystemSnapshot>(2);
+        thread::spawn(move || sampling_loop(tx));
+
+        let opening = cx.open_window(monitor_options(), {
+            let config = config.clone();
+            let open_config = open_config.clone();
+            move |_, cx| {
+                cx.new(|cx| MonitorView::new(rx.clone(), config.clone(), open_config.clone(), cx))
+            }
+        });
+        cx.spawn(async move |cx| {
+            let handle = opening.await?;
+            handle.update(cx, |_, window, _| {
+                if let Ok(handle) = window.window_handle() {
+                    set_topmost(handle.as_raw());
+                }
+            })?;
+            Ok::<_, anyhow::Error>(())
+        })
+        .detach_and_log_err(cx);
+
+        let tray_open_config = open_config.clone();
+        cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(120))
+                    .await;
+                cx.update(|cx| match tray::take_action() {
+                    Some(TrayAction::OpenConfig) => tray_open_config(cx),
+                    Some(TrayAction::Quit) => cx.quit(),
+                    None => {}
+                });
+            }
+        })
+        .detach();
+
+        if first_run {
+            open_config(cx);
+        }
+
+        cx.activate(true);
+    });
+}
+
+fn sampling_loop(tx: crossbeam_channel::Sender<SystemSnapshot>) {
+    let mut collector = Collector::new(AdapterSelection::Auto);
+    loop {
+        if let Ok(snapshot) = collector.collect() {
+            let _ = tx.try_send(snapshot);
+        }
+        thread::sleep(Duration::from_secs(1));
+    }
+}
+
+fn make_open_config(config: Entity<DisplayConfig>, windows: Entity<WindowRegistry>) -> OpenConfig {
+    Arc::new(move |cx: &mut App| {
+        if let Some(handle) = windows.read(cx).config {
+            let activated = handle
+                .update(cx, |_, window, _| {
+                    window.activate_window();
+                })
+                .is_ok();
+            if activated {
+                return;
+            }
+        }
+
+        let view_config = config.clone();
+        let opening = cx.open_window(config_options(), move |_, cx| {
+            cx.new(|cx| ConfigView::new(view_config.clone(), cx))
+        });
+        let registry = windows.clone();
+        cx.spawn(async move |cx| {
+            let handle = opening.await?;
+            registry.update(cx, |windows, _| {
+                windows.config = Some(handle.into());
+            });
+            handle.update(cx, |_, window, _| window.activate_window())?;
+            Ok::<_, anyhow::Error>(())
+        })
+        .detach_and_log_err(cx);
+    })
+}
+
+fn monitor_options() -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds {
+            origin: point(px(100.0), px(100.0)),
+            size: size(px(640.0), px(44.0)),
+        })),
+        titlebar: Some(TitlebarOptions {
+            title: Some("xn-monitor".into()),
+            appears_transparent: true,
+            ..Default::default()
+        }),
+        window_background: WindowBackgroundAppearance::Transparent,
+        kind: WindowKind::PopUp,
+        is_movable: true,
+        is_resizable: false,
+        is_minimizable: false,
+        focus: false,
+        ..Default::default()
+    }
+}
+
+fn config_options() -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds {
+            origin: point(px(480.0), px(180.0)),
+            size: size(px(360.0), px(380.0)),
+        })),
+        titlebar: Some(TitlebarOptions {
+            title: Some("悬浮窗显示设置".into()),
+            appears_transparent: false,
+            ..Default::default()
+        }),
+        kind: WindowKind::Normal,
+        is_movable: true,
+        is_resizable: false,
+        is_minimizable: false,
+        ..Default::default()
+    }
+}

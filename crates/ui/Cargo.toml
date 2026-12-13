@@ -1,0 +1,9 @@
+[package]
+name = "xn-ui"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+xn-model.workspace = true
+gpui.workspace = true
+crossbeam-channel.workspace = true

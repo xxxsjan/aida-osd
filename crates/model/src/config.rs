@@ -1,0 +1,75 @@
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DisplayConfig {
+    pub show_download: bool,
+    pub show_upload: bool,
+    pub show_cpu: bool,
+    pub show_memory: bool,
+    pub show_gpu_usage: bool,
+    pub show_cpu_temp: bool,
+    pub show_gpu_temp: bool,
+    pub show_board_temp: bool,
+    #[serde(default)]
+    pub show_cpu_frequency: bool,
+    #[serde(default)]
+    pub show_cpu_efficiency: bool,
+    #[serde(default)]
+    pub show_cpu_power: bool,
+    #[serde(default)]
+    pub show_cpu_fan: bool,
+    #[serde(default)]
+    pub show_cpu_voltage: bool,
+}
+
+impl Default for DisplayConfig {
+    fn default() -> Self {
+        Self {
+            show_download: true,
+            show_upload: true,
+            show_cpu: true,
+            show_memory: true,
+            show_gpu_usage: true,
+            show_cpu_temp: true,
+            show_gpu_temp: true,
+            show_board_temp: false,
+            show_cpu_frequency: false,
+            show_cpu_efficiency: false,
+            show_cpu_power: false,
+            show_cpu_fan: false,
+            show_cpu_voltage: false,
+        }
+    }
+}
+
+impl DisplayConfig {
+    pub fn path() -> PathBuf {
+        let dir = dirs_config_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        dir.join("config.json")
+    }
+
+    pub fn load() -> Self {
+        let path = Self::path();
+        match std::fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
+            Err(_) => Self::default(),
+        }
+    }
+
+    pub fn save(&self) {
+        let path = Self::path();
+        if let Ok(text) = serde_json::to_string_pretty(self) {
+            let _ = std::fs::write(path, text);
+        }
+    }
+}
+
+fn dirs_config_dir() -> PathBuf {
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        PathBuf::from(appdata).join("xn-monitor")
+    } else {
+        PathBuf::from(".")
+    }
+}
