@@ -1,0 +1,10 @@
+[package]
+name = "xn-hot"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+xn-model.workspace = true

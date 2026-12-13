@@ -1,53 +1,54 @@
 use gpui::rgb;
+use xn_model::colors;
 
 pub fn window() -> gpui::Rgba {
-    rgb(0x181a20)
+    rgb(colors::WINDOW)
 }
 
 pub fn card() -> gpui::Rgba {
-    rgb(0x262a34)
+    rgb(colors::CARD)
 }
 
 pub fn border() -> gpui::Rgba {
-    rgb(0x505866)
+    rgb(colors::BORDER)
 }
 
 pub fn text() -> gpui::Rgba {
-    rgb(0xe6ebf2)
+    rgb(colors::TEXT)
 }
 
 pub fn muted() -> gpui::Rgba {
-    rgb(0xa0b4d2)
+    rgb(colors::MUTED)
 }
 
 pub fn dim() -> gpui::Rgba {
-    rgb(0x7c8798)
+    rgb(colors::DIM)
 }
 
 pub fn download() -> gpui::Rgba {
-    rgb(0x50c878)
+    rgb(colors::DOWNLOAD)
 }
 
 pub fn upload() -> gpui::Rgba {
-    rgb(0xf0aa50)
+    rgb(colors::UPLOAD)
 }
 
 pub fn cpu() -> gpui::Rgba {
-    rgb(0x78b4f0)
+    rgb(colors::CPU)
 }
 
 pub fn memory() -> gpui::Rgba {
-    rgb(0xb48cf0)
+    rgb(colors::MEMORY)
 }
 
 pub fn gpu() -> gpui::Rgba {
-    rgb(0x60d8d0)
+    rgb(colors::GPU)
 }
 
 pub fn board() -> gpui::Rgba {
-    rgb(0xf08484)
+    rgb(colors::BOARD)
 }
 
 pub fn accent() -> gpui::Rgba {
-    rgb(0x409efe)
+    rgb(colors::ACCENT)
 }

@@ -1,0 +1,13 @@
+pub const WINDOW: u32 = 0x181a20;
+pub const CARD: u32 = 0x262a34;
+pub const BORDER: u32 = 0x505866;
+pub const TEXT: u32 = 0xe6ebf2;
+pub const MUTED: u32 = 0xa0b4d2;
+pub const DIM: u32 = 0x7c8798;
+pub const DOWNLOAD: u32 = 0x50c878;
+pub const UPLOAD: u32 = 0xf0aa50;
+pub const CPU: u32 = 0x78b4f0;
+pub const MEMORY: u32 = 0xb48cf0;
+pub const GPU: u32 = 0x60d8d0;
+pub const BOARD: u32 = 0xf08484;
+pub const ACCENT: u32 = 0x409efe;

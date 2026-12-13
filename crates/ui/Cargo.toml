@@ -5,5 +5,10 @@ edition.workspace = true
 
 [dependencies]
 xn-model.workspace = true
+xn-hot.workspace = true
 gpui.workspace = true
 crossbeam-channel.workspace = true
+hot-lib-reloader = { version = "0.8", optional = true }
+
+[features]
+hot-reload = ["dep:hot-lib-reloader"]

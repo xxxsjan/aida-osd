@@ -3,6 +3,7 @@ resolver = "3"
 members = [
   "crates/model",
   "crates/core",
+  "crates/hot",
   "crates/platform",
   "crates/ui",
   "crates/app",
@@ -16,6 +17,7 @@ edition = "2024"
 [workspace.dependencies]
 xn-model = { path = "crates/model" }
 xn-core = { path = "crates/core" }
+xn-hot = { path = "crates/hot" }
 xn-platform = { path = "crates/platform" }
 xn-ui = { path = "crates/ui" }
 gpui = { package = "gpui-pre", version = "=0.3.16" }
