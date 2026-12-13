@@ -28,9 +28,9 @@ pub fn format_percent(value: f32) -> String {
     format!("{value:.0}%")
 }
 
-pub fn format_frequency_short(value: Option<f32>) -> String {
-    value
-        .map(|frequency| format!("{frequency:.1}G"))
+pub fn format_frequency_mhz(value_ghz: Option<f32>) -> String {
+    value_ghz
+        .map(|ghz| format!("{:.0}MHz", ghz * 1000.0))
         .unwrap_or_else(|| "--".into())
 }
 

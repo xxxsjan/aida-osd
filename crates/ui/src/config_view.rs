@@ -251,10 +251,26 @@ impl Render for ConfigView {
                     ),
                     Self::toggle_row(
                         cx,
-                        "toggle-cpu-voltage",
-                        "核心电压（V）",
-                        draft.show_cpu_voltage,
-                        |draft| draft.show_cpu_voltage = !draft.show_cpu_voltage,
+                        "toggle-cpu-vid-voltage",
+                        "VID 电压（V）",
+                        draft.show_cpu_vid_voltage,
+                        |draft| draft.show_cpu_vid_voltage = !draft.show_cpu_vid_voltage,
+                    ),
+                ))
+                .child(Self::two_columns(
+                    Self::toggle_row(
+                        cx,
+                        "toggle-cpu-p-frequency",
+                        "性能核频率（MHz）",
+                        draft.show_cpu_p_frequency,
+                        |draft| draft.show_cpu_p_frequency = !draft.show_cpu_p_frequency,
+                    ),
+                    Self::toggle_row(
+                        cx,
+                        "toggle-cpu-e-frequency",
+                        "能效核频率（MHz）",
+                        draft.show_cpu_e_frequency,
+                        |draft| draft.show_cpu_e_frequency = !draft.show_cpu_e_frequency,
                     ),
                 )),
             ConfigTab::Gpu => div()

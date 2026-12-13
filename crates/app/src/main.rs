@@ -140,7 +140,7 @@ fn config_options() -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin: point(px(480.0), px(180.0)),
-            size: size(px(360.0), px(460.0)),
+            size: size(px(360.0), px(500.0)),
         })),
         titlebar: Some(TitlebarOptions {
             title: Some("悬浮窗显示设置".into()),

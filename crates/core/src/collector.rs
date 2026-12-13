@@ -42,8 +42,12 @@ impl Collector {
 
     pub fn collect(&mut self) -> Result<SystemSnapshot> {
         let net = self.net.collect()?;
-        let cpu = self.cpu.collect()?;
         let hardware = self.hardware.collect().unwrap_or_default();
+        let mut cpu = self.cpu.collect()?;
+        let (performance_mhz, efficiency_mhz) =
+            crate::cpu::split_core_frequencies(&hardware.cpu_core_clocks_mhz);
+        cpu.performance_frequency_mhz = performance_mhz;
+        cpu.efficiency_frequency_mhz = efficiency_mhz;
         let mut memory = self.memory.collect()?;
         memory.temperature = hardware.memory_temperature;
         let mut gpu = self.gpu.collect().unwrap_or_default();

@@ -80,6 +80,7 @@ namespace {
         return fallback_to_max ? max_value : -1.0f;
     }
 
+
     float read_cpu_fan() {
         if (!g_initialized) return -1.0f;
         Computer^ computer = (Computer^)g_computer;
@@ -269,11 +270,35 @@ __declspec(dllexport) float ohm_cpu_core_voltage() {
     if (v > 0) return v;
     v = read_sensor(HardwareType::Cpu, SensorType::Voltage, L"CPU Core Voltage", false);
     if (v > 0) return v;
-    return read_sensor(HardwareType::Cpu, SensorType::Voltage, L"Vcore", false);
+    return -1.0f;
 }
 
 __declspec(dllexport) float ohm_cpu_fan_rpm() {
     return read_cpu_fan();
+}
+
+__declspec(dllexport) int ohm_cpu_core_clocks(float* buffer, int capacity) {
+    if (!g_initialized || buffer == nullptr || capacity <= 0) return -1;
+    Computer^ computer = (Computer^)g_computer;
+    if (computer == nullptr) return -1;
+    int count = 0;
+    try {
+        for each (IHardware^ hw in computer->Hardware) {
+            if (hw->HardwareType != HardwareType::Cpu) continue;
+            for each (ISensor^ sensor in hw->Sensors) {
+                if (sensor->SensorType != SensorType::Clock) continue;
+                if (!sensor->Name->StartsWith(L"CPU Core #")) continue;
+                if (!sensor->Value.HasValue) continue;
+                float v = static_cast<float>(sensor->Value.Value);
+                if (v <= 0.0f) continue;
+                if (count >= capacity) return count;
+                buffer[count++] = v;
+            }
+        }
+    } catch (System::Exception^) {
+        return -1;
+    }
+    return count;
 }
 
 __declspec(dllexport) int ohm_gpu_name(wchar_t* buffer, int capacity) {

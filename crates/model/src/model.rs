@@ -23,6 +23,8 @@ pub struct NetworkSnapshot {
 pub struct CpuSnapshot {
     pub usage_percent: f32,
     pub frequency_ghz: Option<f32>,
+    pub performance_frequency_mhz: Option<f32>,
+    pub efficiency_frequency_mhz: Option<f32>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -55,7 +57,7 @@ pub struct HardwareSnapshot {
     pub gpu_temperature: Option<f32>,
     pub motherboard_temperature: Option<f32>,
     pub cpu_power_watts: Option<f32>,
-    pub cpu_core_voltage_volts: Option<f32>,
+    pub cpu_vid_voltage_volts: Option<f32>,
     pub cpu_fan_rpm: Option<f32>,
     pub gpu_name: Option<String>,
     pub gpu_hotspot_temperature: Option<f32>,
@@ -67,4 +69,5 @@ pub struct HardwareSnapshot {
     pub gpu_vram_total_bytes: Option<u64>,
     pub gpu_vram_temperature: Option<f32>,
     pub memory_temperature: Option<f32>,
+    pub cpu_core_clocks_mhz: Vec<f32>,
 }

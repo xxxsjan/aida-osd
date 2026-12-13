@@ -12,6 +12,7 @@ unsafe extern "C" {
     fn ohm_mainboard_temperature() -> f32;
     fn ohm_cpu_power() -> f32;
     fn ohm_cpu_core_voltage() -> f32;
+    fn ohm_cpu_core_clocks(buffer: *mut f32, capacity: i32) -> i32;
     fn ohm_cpu_fan_rpm() -> f32;
     fn ohm_gpu_name(buffer: *mut u16, capacity: i32) -> i32;
     fn ohm_gpu_hotspot_temperature() -> f32;
@@ -64,6 +65,16 @@ impl LibreHardwareMonitorSource {
         value.map(|megabytes| (megabytes as f64 * 1024.0 * 1024.0) as u64)
     }
 
+    fn core_clocks() -> Vec<f32> {
+        let mut buffer = vec![0.0f32; 64];
+        let count = unsafe { ohm_cpu_core_clocks(buffer.as_mut_ptr(), buffer.len() as i32) };
+        if count <= 0 {
+            return Vec::new();
+        }
+        buffer.truncate(count as usize);
+        buffer
+    }
+
     fn gpu_name() -> Option<String> {
         let mut buffer = vec![0u16; 128];
         let length = unsafe { ohm_gpu_name(buffer.as_mut_ptr(), buffer.len() as i32) };
@@ -99,7 +110,8 @@ impl HardwareSource for LibreHardwareMonitorSource {
                 gpu_temperature: Self::valid(ohm_gpu_temperature()),
                 motherboard_temperature: Self::valid(ohm_mainboard_temperature()),
                 cpu_power_watts: Self::valid(ohm_cpu_power()),
-                cpu_core_voltage_volts: Self::valid(ohm_cpu_core_voltage()),
+                cpu_vid_voltage_volts: Self::valid(ohm_cpu_core_voltage()),
+                cpu_core_clocks_mhz: Self::core_clocks(),
                 cpu_fan_rpm: Self::valid(ohm_cpu_fan_rpm()),
                 gpu_name: Self::gpu_name(),
                 gpu_hotspot_temperature: Self::valid(ohm_gpu_hotspot_temperature()),

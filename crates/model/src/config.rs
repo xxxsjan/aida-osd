@@ -17,8 +17,12 @@ pub struct DisplayConfig {
     pub show_cpu_power: bool,
     #[serde(default)]
     pub show_cpu_fan: bool,
+    #[serde(default = "default_true")]
+    pub show_cpu_vid_voltage: bool,
     #[serde(default)]
-    pub show_cpu_voltage: bool,
+    pub show_cpu_p_frequency: bool,
+    #[serde(default)]
+    pub show_cpu_e_frequency: bool,
     #[serde(default)]
     pub show_gpu_hotspot_temp: bool,
     #[serde(default)]
@@ -53,7 +57,9 @@ impl Default for DisplayConfig {
             show_cpu_frequency: false,
             show_cpu_power: false,
             show_cpu_fan: false,
-            show_cpu_voltage: false,
+            show_cpu_vid_voltage: true,
+            show_cpu_p_frequency: false,
+            show_cpu_e_frequency: false,
             show_gpu_hotspot_temp: false,
             show_gpu_frequency: false,
             show_gpu_power: false,
@@ -88,6 +94,10 @@ impl DisplayConfig {
             let _ = std::fs::write(path, text);
         }
     }
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn dirs_config_dir() -> PathBuf {

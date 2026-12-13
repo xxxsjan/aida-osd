@@ -9,8 +9,8 @@ use gpui::{
 use xn_model::{DisplayConfig, SystemSnapshot};
 
 use crate::format::{
-    format_fan, format_frequency_short, format_mhz, format_percent, format_power,
-    format_speed_short, format_temperature, format_voltage, format_vram, vram_usage_percent,
+    format_fan, format_frequency_mhz, format_mhz, format_percent, format_power, format_speed_short,
+    format_temperature, format_voltage, format_vram, vram_usage_percent,
 };
 use crate::theme;
 
@@ -109,9 +109,11 @@ impl Render for MonitorView {
             if config.show_cpu
                 || config.show_cpu_temp
                 || config.show_cpu_frequency
+                || config.show_cpu_p_frequency
+                || config.show_cpu_e_frequency
                 || config.show_cpu_power
                 || config.show_cpu_fan
-                || config.show_cpu_voltage
+                || config.show_cpu_vid_voltage
             {
                 let mut cpu = div().flex().items_center().gap_2();
                 if config.show_cpu {
@@ -128,8 +130,26 @@ impl Render for MonitorView {
                 }
                 if config.show_cpu_frequency {
                     cpu = cpu.child(metric_value(
-                        format_frequency_short(snapshot.cpu.frequency_ghz),
+                        format_frequency_mhz(snapshot.cpu.frequency_ghz),
                         option_color(snapshot.cpu.frequency_ghz, theme::cpu()),
+                    ));
+                }
+                if config.show_cpu_p_frequency {
+                    let value = snapshot.cpu.performance_frequency_mhz;
+                    cpu = cpu.child(metric_value(
+                        value
+                            .map(|mhz| format!("P{mhz:.0}MHz"))
+                            .unwrap_or_else(|| "--".into()),
+                        option_color(value, theme::cpu()),
+                    ));
+                }
+                if config.show_cpu_e_frequency {
+                    let value = snapshot.cpu.efficiency_frequency_mhz;
+                    cpu = cpu.child(metric_value(
+                        value
+                            .map(|mhz| format!("E{mhz:.0}MHz"))
+                            .unwrap_or_else(|| "--".into()),
+                        option_color(value, theme::cpu()),
                     ));
                 }
                 if config.show_cpu_power {
@@ -144,10 +164,10 @@ impl Render for MonitorView {
                         option_color(snapshot.hardware.cpu_fan_rpm, theme::cpu()),
                     ));
                 }
-                if config.show_cpu_voltage {
+                if config.show_cpu_vid_voltage {
                     cpu = cpu.child(metric_value(
-                        format_voltage(snapshot.hardware.cpu_core_voltage_volts),
-                        option_color(snapshot.hardware.cpu_core_voltage_volts, theme::text()),
+                        format_voltage(snapshot.hardware.cpu_vid_voltage_volts),
+                        option_color(snapshot.hardware.cpu_vid_voltage_volts, theme::text()),
                     ));
                 }
                 metrics = metrics.child(metric_group("CPU", cpu, cpu_width(&config)));
@@ -235,7 +255,7 @@ impl Render for MonitorView {
                     );
                     gpu = gpu.child(metric_value(
                         usage
-                            .map(|usage| format!("显存{usage:.0}%"))
+                            .map(|usage| format!("{usage:.0}%"))
                             .unwrap_or_else(|| "--".into()),
                         usage
                             .map(|usage| load_color(usage, theme::gpu()))
@@ -250,13 +270,13 @@ impl Render for MonitorView {
                 }
                 if config.show_gpu_vram_temp {
                     gpu = gpu.child(metric_value(
-                        labeled_temperature("显存", snapshot.gpu.vram_temperature),
+                        format_temperature(snapshot.gpu.vram_temperature),
                         temp_color(snapshot.gpu.vram_temperature, theme::gpu()),
                     ));
                 }
                 if config.show_gpu_vram_frequency {
                     gpu = gpu.child(metric_value(
-                        format!("显存{}", format_mhz(snapshot.gpu.memory_frequency_mhz)),
+                        format_mhz(snapshot.gpu.memory_frequency_mhz),
                         option_color(snapshot.gpu.memory_frequency_mhz, theme::gpu()),
                     ));
                 }
@@ -358,7 +378,15 @@ fn cpu_width(config: &DisplayConfig) -> f32 {
         items += 1;
     }
     if config.show_cpu_frequency {
-        width += 42.0;
+        width += 68.0;
+        items += 1;
+    }
+    if config.show_cpu_p_frequency {
+        width += 80.0;
+        items += 1;
+    }
+    if config.show_cpu_e_frequency {
+        width += 80.0;
         items += 1;
     }
     if config.show_cpu_power {
@@ -369,7 +397,7 @@ fn cpu_width(config: &DisplayConfig) -> f32 {
         width += 70.0;
         items += 1;
     }
-    if config.show_cpu_voltage {
+    if config.show_cpu_vid_voltage {
         width += 52.0;
         items += 1;
     }
@@ -426,7 +454,7 @@ fn gpu_width(config: &DisplayConfig) -> f32 {
         items += 1;
     }
     if config.show_gpu_vram_usage {
-        width += 66.0;
+        width += 42.0;
         items += 1;
     }
     if config.show_gpu_vram_used {
@@ -434,11 +462,11 @@ fn gpu_width(config: &DisplayConfig) -> f32 {
         items += 1;
     }
     if config.show_gpu_vram_temp {
-        width += 72.0;
+        width += 44.0;
         items += 1;
     }
     if config.show_gpu_vram_frequency {
-        width += 94.0;
+        width += 64.0;
         items += 1;
     }
 
@@ -454,9 +482,11 @@ fn has_visible_metric(config: &DisplayConfig) -> bool {
         || config.show_cpu
         || config.show_cpu_temp
         || config.show_cpu_frequency
+        || config.show_cpu_p_frequency
+        || config.show_cpu_e_frequency
         || config.show_cpu_power
         || config.show_cpu_fan
-        || config.show_cpu_voltage
+        || config.show_cpu_vid_voltage
         || config.show_memory
         || config.show_memory_temp
         || config.show_gpu_usage
@@ -489,9 +519,11 @@ fn bar_width(config: &DisplayConfig) -> f32 {
     if config.show_cpu
         || config.show_cpu_temp
         || config.show_cpu_frequency
+        || config.show_cpu_p_frequency
+        || config.show_cpu_e_frequency
         || config.show_cpu_power
         || config.show_cpu_fan
-        || config.show_cpu_voltage
+        || config.show_cpu_vid_voltage
     {
         content += cpu_width(config);
         groups += 1;

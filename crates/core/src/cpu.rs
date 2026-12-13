@@ -2,7 +2,10 @@ use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::Power::{
     CallNtPowerInformation, PROCESSOR_POWER_INFORMATION, ProcessorInformation,
 };
-use windows::Win32::System::SystemInformation::{GetSystemInfo, SYSTEM_INFO};
+use windows::Win32::System::SystemInformation::{
+    GetLogicalProcessorInformationEx, GetSystemInfo, RelationProcessorCore, SYSTEM_INFO,
+    SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
+};
 use windows::Win32::System::Threading::GetSystemTimes;
 
 use crate::error::{CollectorError, Result};
@@ -63,6 +66,8 @@ impl CpuCollector {
         Ok(CpuSnapshot {
             usage_percent,
             frequency_ghz,
+            performance_frequency_mhz: None,
+            efficiency_frequency_mhz: None,
         })
     }
 
@@ -133,4 +138,104 @@ fn processor_power_information() -> Result<Vec<PROCESSOR_POWER_INFORMATION>> {
 
 fn filetime_to_u64(ft: &FILETIME) -> u64 {
     ((ft.dwHighDateTime as u64) << 32) | ft.dwLowDateTime as u64
+}
+
+pub fn split_core_frequencies(clocks: &[f32]) -> (Option<f32>, Option<f32>) {
+    let classes = core_classes();
+    if classes.is_empty() || classes.len() != clocks.len() {
+        return (None, None);
+    }
+
+    let mut performance = (0.0f32, 0usize);
+    let mut efficiency = (0.0f32, 0usize);
+    for (clock, is_efficiency) in clocks.iter().zip(classes) {
+        if *clock <= 0.0 {
+            continue;
+        }
+        let target = if *is_efficiency {
+            &mut efficiency
+        } else {
+            &mut performance
+        };
+        target.0 += clock;
+        target.1 += 1;
+    }
+
+    (
+        (performance.1 > 0).then_some(performance.0 / performance.1 as f32),
+        (efficiency.1 > 0).then_some(efficiency.0 / efficiency.1 as f32),
+    )
+}
+
+fn core_classes() -> &'static [bool] {
+    static CLASSES: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
+    CLASSES.get_or_init(|| {
+        let mut cores = processor_core_efficiency_classes();
+        if cores.is_empty() {
+            return Vec::new();
+        }
+        cores.sort_unstable_by_key(|(lp, _)| *lp);
+        let min = cores.iter().map(|(_, class)| *class).min().unwrap_or(0);
+        let max = cores.iter().map(|(_, class)| *class).max().unwrap_or(0);
+        let hybrid = max > min;
+        cores
+            .into_iter()
+            .map(|(_, class)| hybrid && class == min)
+            .collect()
+    })
+}
+
+fn processor_core_efficiency_classes() -> Vec<(u64, u8)> {
+    unsafe {
+        let mut length = 0u32;
+        let _ = GetLogicalProcessorInformationEx(RelationProcessorCore, None, &mut length);
+        if length == 0 {
+            return Vec::new();
+        }
+
+        let word_size = std::mem::size_of::<usize>();
+        let mut buffer = vec![0usize; (length as usize).div_ceil(word_size)];
+        let status = GetLogicalProcessorInformationEx(
+            RelationProcessorCore,
+            Some(buffer.as_mut_ptr() as *mut SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX),
+            &mut length,
+        );
+        if status.is_err() {
+            return Vec::new();
+        }
+
+        let bytes = buffer.as_ptr() as *const u8;
+        let mut offset = 0usize;
+        let mut cores = Vec::new();
+        while offset + 8 <= length as usize {
+            let entry = &*(bytes.add(offset) as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX);
+            let size = entry.Size as usize;
+            if size == 0 || offset + size > length as usize {
+                break;
+            }
+
+            if entry.Relationship == RelationProcessorCore {
+                let processor = entry.Anonymous.Processor;
+                let class = processor.EfficiencyClass;
+                let group_count = (processor.GroupCount as usize).min(64);
+                let masks = std::slice::from_raw_parts(processor.GroupMask.as_ptr(), group_count);
+                let mut first_lp = None;
+                for affinity in masks {
+                    for bit in 0..64u32 {
+                        if affinity.Mask & (1usize << bit) != 0 {
+                            let lp = affinity.Group as u64 * 64 + bit as u64;
+                            first_lp = Some(first_lp.map_or(lp, |value: u64| value.min(lp)));
+                        }
+                    }
+                }
+                if let Some(lp) = first_lp {
+                    cores.push((lp, class));
+                }
+            }
+
+            offset += size;
+        }
+
+        cores
+    }
 }
