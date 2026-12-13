@@ -21,6 +21,24 @@ pub struct DisplayConfig {
     pub show_cpu_fan: bool,
     #[serde(default)]
     pub show_cpu_voltage: bool,
+    #[serde(default)]
+    pub show_gpu_hotspot_temp: bool,
+    #[serde(default)]
+    pub show_gpu_frequency: bool,
+    #[serde(default)]
+    pub show_gpu_power: bool,
+    #[serde(default)]
+    pub show_gpu_fan: bool,
+    #[serde(default)]
+    pub show_gpu_vram_usage: bool,
+    #[serde(default)]
+    pub show_gpu_vram_used: bool,
+    #[serde(default)]
+    pub show_gpu_vram_temp: bool,
+    #[serde(default)]
+    pub show_gpu_vram_frequency: bool,
+    #[serde(default)]
+    pub show_memory_temp: bool,
 }
 
 impl Default for DisplayConfig {
@@ -39,6 +57,15 @@ impl Default for DisplayConfig {
             show_cpu_power: false,
             show_cpu_fan: false,
             show_cpu_voltage: false,
+            show_gpu_hotspot_temp: false,
+            show_gpu_frequency: false,
+            show_gpu_power: false,
+            show_gpu_fan: false,
+            show_gpu_vram_usage: false,
+            show_gpu_vram_used: false,
+            show_gpu_vram_temp: false,
+            show_gpu_vram_frequency: false,
+            show_memory_temp: false,
         }
     }
 }

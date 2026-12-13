@@ -34,6 +34,7 @@ impl MemoryCollector {
                 total_bytes: total,
                 used_bytes: used,
                 usage_percent: status.dwMemoryLoad as f32,
+                temperature: None,
             })
         }
     }

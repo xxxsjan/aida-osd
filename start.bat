@@ -32,7 +32,7 @@ if /i "%MODE%"=="dev" (
     powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\dev.ps1"
 ) else (
     echo Starting xn-monitor GUI...
-    cargo run -p xn-monitor --quiet
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\launch.ps1"
 )
 
 set "EXITCODE=%errorlevel%"

@@ -43,9 +43,20 @@ impl Collector {
     pub fn collect(&mut self) -> Result<SystemSnapshot> {
         let net = self.net.collect()?;
         let cpu = self.cpu.collect()?;
-        let memory = self.memory.collect()?;
-        let gpu = self.gpu.collect().ok().flatten();
         let hardware = self.hardware.collect().unwrap_or_default();
+        let mut memory = self.memory.collect()?;
+        memory.temperature = hardware.memory_temperature;
+        let mut gpu = self.gpu.collect().unwrap_or_default();
+        gpu.name = hardware.gpu_name.clone();
+        gpu.temperature = hardware.gpu_temperature;
+        gpu.hotspot_temperature = hardware.gpu_hotspot_temperature;
+        gpu.core_frequency_mhz = hardware.gpu_core_frequency_mhz;
+        gpu.memory_frequency_mhz = hardware.gpu_memory_frequency_mhz;
+        gpu.power_watts = hardware.gpu_power_watts;
+        gpu.fan_rpm = hardware.gpu_fan_rpm;
+        gpu.vram_used_bytes = hardware.gpu_vram_used_bytes;
+        gpu.vram_total_bytes = hardware.gpu_vram_total_bytes;
+        gpu.vram_temperature = hardware.gpu_vram_temperature;
 
         Ok(SystemSnapshot {
             timestamp: Instant::now(),

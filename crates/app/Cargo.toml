@@ -7,6 +7,9 @@ edition.workspace = true
 name = "xn-monitor"
 path = "src/main.rs"
 
+[features]
+no-console = []
+
 [dependencies]
 xn-model.workspace = true
 xn-core.workspace = true

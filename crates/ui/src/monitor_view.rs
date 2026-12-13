@@ -9,8 +9,8 @@ use gpui::{
 use xn_model::{DisplayConfig, SystemSnapshot};
 
 use crate::format::{
-    format_efficiency, format_fan, format_frequency_short, format_percent, format_power,
-    format_speed_short, format_temperature, format_voltage,
+    format_clock_short, format_efficiency, format_fan, format_frequency_short, format_percent,
+    format_power, format_speed_short, format_temperature, format_vram, vram_usage_percent,
 };
 use crate::theme;
 
@@ -89,6 +89,7 @@ impl Render for MonitorView {
                     .h_full()
                     .flex()
                     .items_center()
+                    .justify_between()
                     .gap_2();
                 if config.show_download {
                     net = net.child(metric_value(
@@ -161,28 +162,49 @@ impl Render for MonitorView {
                 }
                 if config.show_cpu_voltage {
                     cpu = cpu.child(metric_value(
-                        format_voltage(snapshot.hardware.cpu_voltage_volts),
-                        option_color(snapshot.hardware.cpu_voltage_volts, theme::text()),
+                        snapshot
+                            .hardware
+                            .cpu_core_voltage_volts
+                            .map(|volts| format!("核心{volts:.2}V"))
+                            .unwrap_or_else(|| "--".into()),
+                        option_color(snapshot.hardware.cpu_core_voltage_volts, theme::text()),
                     ));
                 }
                 metrics = metrics.child(metric_group("CPU", cpu, cpu_width(&config)));
             }
 
-            if config.show_memory {
-                metrics = metrics.child(metric_group(
-                    "内存",
-                    metric_value(
+            if config.show_memory || config.show_memory_temp {
+                let mut memory = div().flex().items_center().gap_2();
+                if config.show_memory {
+                    memory = memory.child(metric_value(
                         format_percent(snapshot.memory.usage_percent),
                         load_color(snapshot.memory.usage_percent, theme::memory()),
-                    ),
-                    76.0,
-                ));
+                    ));
+                }
+                if config.show_memory_temp {
+                    memory = memory.child(metric_value(
+                        format_temperature(snapshot.memory.temperature),
+                        temp_color(snapshot.memory.temperature, theme::memory()),
+                    ));
+                }
+                metrics = metrics.child(metric_group("内存", memory, memory_width(&config)));
             }
 
-            if config.show_gpu_usage || config.show_gpu_temp {
+            if config.show_gpu_usage
+                || config.show_gpu_temp
+                || config.show_gpu_hotspot_temp
+                || config.show_gpu_frequency
+                || config.show_gpu_power
+                || config.show_gpu_fan
+                || config.show_gpu_vram_usage
+                || config.show_gpu_vram_used
+                || config.show_gpu_vram_temp
+                || config.show_gpu_vram_frequency
+            {
                 let mut gpu = div().flex().items_center().gap_2();
                 if config.show_gpu_usage {
-                    let (text, color) = match snapshot.gpu {
+                    let usage = snapshot.gpu.usage_percent;
+                    let (text, color) = match usage {
                         Some(usage) => (format_percent(usage), load_color(usage, theme::gpu())),
                         None => ("--".into(), theme::dim()),
                     };
@@ -190,19 +212,70 @@ impl Render for MonitorView {
                 }
                 if config.show_gpu_temp {
                     gpu = gpu.child(metric_value(
-                        format_temperature(snapshot.hardware.gpu_temperature),
-                        temp_color(snapshot.hardware.gpu_temperature, theme::gpu()),
+                        format_temperature(snapshot.gpu.temperature),
+                        temp_color(snapshot.gpu.temperature, theme::gpu()),
                     ));
                 }
-                metrics = metrics.child(metric_group(
-                    "GPU",
-                    gpu,
-                    if config.show_gpu_usage && config.show_gpu_temp {
-                        130.0
-                    } else {
-                        76.0
-                    },
-                ));
+                if config.show_gpu_hotspot_temp {
+                    gpu = gpu.child(metric_value(
+                        labeled_temperature("热点", snapshot.gpu.hotspot_temperature),
+                        temp_color(snapshot.gpu.hotspot_temperature, theme::gpu()),
+                    ));
+                }
+                if config.show_gpu_frequency {
+                    gpu = gpu.child(metric_value(
+                        format_clock_short(snapshot.gpu.core_frequency_mhz),
+                        option_color(snapshot.gpu.core_frequency_mhz, theme::gpu()),
+                    ));
+                }
+                if config.show_gpu_power {
+                    gpu = gpu.child(metric_value(
+                        format_power(snapshot.gpu.power_watts),
+                        option_color(snapshot.gpu.power_watts, theme::gpu()),
+                    ));
+                }
+                if config.show_gpu_fan {
+                    gpu = gpu.child(metric_value(
+                        format_fan(snapshot.gpu.fan_rpm),
+                        option_color(snapshot.gpu.fan_rpm, theme::gpu()),
+                    ));
+                }
+                if config.show_gpu_vram_usage {
+                    let usage = vram_usage_percent(
+                        snapshot.gpu.vram_used_bytes,
+                        snapshot.gpu.vram_total_bytes,
+                    );
+                    gpu = gpu.child(metric_value(
+                        usage
+                            .map(|usage| format!("显存{usage:.0}%"))
+                            .unwrap_or_else(|| "--".into()),
+                        usage
+                            .map(|usage| load_color(usage, theme::gpu()))
+                            .unwrap_or(theme::dim()),
+                    ));
+                }
+                if config.show_gpu_vram_used {
+                    gpu = gpu.child(metric_value(
+                        format_vram(snapshot.gpu.vram_used_bytes, snapshot.gpu.vram_total_bytes),
+                        theme::gpu(),
+                    ));
+                }
+                if config.show_gpu_vram_temp {
+                    gpu = gpu.child(metric_value(
+                        labeled_temperature("显存", snapshot.gpu.vram_temperature),
+                        temp_color(snapshot.gpu.vram_temperature, theme::gpu()),
+                    ));
+                }
+                if config.show_gpu_vram_frequency {
+                    gpu = gpu.child(metric_value(
+                        format!(
+                            "显存{}",
+                            format_clock_short(snapshot.gpu.memory_frequency_mhz)
+                        ),
+                        option_color(snapshot.gpu.memory_frequency_mhz, theme::gpu()),
+                    ));
+                }
+                metrics = metrics.child(metric_group("GPU", gpu, gpu_width(&config)));
             }
 
             if config.show_board_temp {
@@ -281,9 +354,9 @@ fn metric_value(text: String, color: Rgba) -> impl IntoElement {
 
 fn net_width(config: &DisplayConfig) -> f32 {
     if config.show_download && config.show_upload {
-        148.0
+        112.0
     } else {
-        76.0
+        56.0
     }
 }
 
@@ -326,6 +399,74 @@ fn cpu_width(config: &DisplayConfig) -> f32 {
     width
 }
 
+fn memory_width(config: &DisplayConfig) -> f32 {
+    let mut width = 34.0;
+    let mut items = 0;
+    if config.show_memory {
+        width += 36.0;
+        items += 1;
+    }
+    if config.show_memory_temp {
+        width += 42.0;
+        items += 1;
+    }
+    if items > 1 {
+        width += 8.0 * (items - 1) as f32;
+    }
+    width
+}
+
+fn gpu_width(config: &DisplayConfig) -> f32 {
+    let mut width = 34.0;
+    let mut items = 0;
+
+    if config.show_gpu_usage {
+        width += 36.0;
+        items += 1;
+    }
+    if config.show_gpu_temp {
+        width += 42.0;
+        items += 1;
+    }
+    if config.show_gpu_hotspot_temp {
+        width += 72.0;
+        items += 1;
+    }
+    if config.show_gpu_frequency {
+        width += 42.0;
+        items += 1;
+    }
+    if config.show_gpu_power {
+        width += 34.0;
+        items += 1;
+    }
+    if config.show_gpu_fan {
+        width += 70.0;
+        items += 1;
+    }
+    if config.show_gpu_vram_usage {
+        width += 66.0;
+        items += 1;
+    }
+    if config.show_gpu_vram_used {
+        width += 70.0;
+        items += 1;
+    }
+    if config.show_gpu_vram_temp {
+        width += 72.0;
+        items += 1;
+    }
+    if config.show_gpu_vram_frequency {
+        width += 72.0;
+        items += 1;
+    }
+
+    if items > 1 {
+        width += 8.0 * (items - 1) as f32;
+    }
+    width
+}
+
 fn has_visible_metric(config: &DisplayConfig) -> bool {
     config.show_download
         || config.show_upload
@@ -337,9 +478,24 @@ fn has_visible_metric(config: &DisplayConfig) -> bool {
         || config.show_cpu_fan
         || config.show_cpu_voltage
         || config.show_memory
+        || config.show_memory_temp
         || config.show_gpu_usage
         || config.show_gpu_temp
+        || config.show_gpu_hotspot_temp
+        || config.show_gpu_frequency
+        || config.show_gpu_power
+        || config.show_gpu_fan
+        || config.show_gpu_vram_usage
+        || config.show_gpu_vram_used
+        || config.show_gpu_vram_temp
+        || config.show_gpu_vram_frequency
         || config.show_board_temp
+}
+
+fn labeled_temperature(label: &str, value: Option<f32>) -> String {
+    value
+        .map(|temperature| format!("{label}{temperature:.0}°C"))
+        .unwrap_or_else(|| "--".into())
 }
 
 fn bar_width(config: &DisplayConfig) -> f32 {
@@ -361,16 +517,22 @@ fn bar_width(config: &DisplayConfig) -> f32 {
         content += cpu_width(config);
         groups += 1;
     }
-    if config.show_memory {
-        content += 76.0;
+    if config.show_memory || config.show_memory_temp {
+        content += memory_width(config);
         groups += 1;
     }
-    if config.show_gpu_usage || config.show_gpu_temp {
-        content += if config.show_gpu_usage && config.show_gpu_temp {
-            130.0
-        } else {
-            76.0
-        };
+    if config.show_gpu_usage
+        || config.show_gpu_temp
+        || config.show_gpu_hotspot_temp
+        || config.show_gpu_frequency
+        || config.show_gpu_power
+        || config.show_gpu_fan
+        || config.show_gpu_vram_usage
+        || config.show_gpu_vram_used
+        || config.show_gpu_vram_temp
+        || config.show_gpu_vram_frequency
+    {
+        content += gpu_width(config);
         groups += 1;
     }
     if config.show_board_temp {

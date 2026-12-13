@@ -78,6 +78,12 @@ function Build-App {
         Write-Host "[build] executable not found: $Exe"
         return $false
     }
+    foreach ($dll in $RuntimeDlls) {
+        $source = Join-Path $Root $dll
+        if (Test-Path -LiteralPath $source) {
+            Copy-Item -LiteralPath $source -Destination (Join-Path $OutDir $dll) -Force
+        }
+    }
     return $true
 }
 

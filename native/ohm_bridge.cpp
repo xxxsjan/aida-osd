@@ -51,7 +51,8 @@ namespace {
         return result > 0.0f ? result : max_value;
     }
 
-    float read_sensor(HardwareType type, SensorType sensor_type, const wchar_t* preferred_name) {
+    float read_sensor(HardwareType type, SensorType sensor_type, const wchar_t* preferred_name,
+                      bool fallback_to_max) {
         if (!g_initialized) return -1.0f;
         Computer^ computer = (Computer^)g_computer;
         if (computer == nullptr) return -1.0f;
@@ -75,7 +76,8 @@ namespace {
         } catch (System::Exception^) {
             return -1.0f;
         }
-        return result > 0.0f ? result : max_value;
+        if (result > 0.0f) return result;
+        return fallback_to_max ? max_value : -1.0f;
     }
 
     float read_cpu_fan() {
@@ -104,6 +106,88 @@ namespace {
             return -1.0f;
         }
         return preferred > 0.0f ? preferred : fallback;
+    }
+
+    bool is_gpu(HardwareType type) {
+        return type == HardwareType::GpuNvidia || type == HardwareType::GpuAmd ||
+               type == HardwareType::GpuIntel;
+    }
+
+    float read_gpu_sensor(SensorType sensor_type, const wchar_t* preferred_name) {
+        if (!g_initialized) return -1.0f;
+        Computer^ computer = (Computer^)g_computer;
+        if (computer == nullptr) return -1.0f;
+        float result = -1.0f;
+        float max_value = -1.0f;
+        String^ preferred = gcnew String(preferred_name);
+        bool has_preferred = preferred->Length > 0;
+        try {
+            for each (IHardware^ hw in computer->Hardware) {
+                if (!is_gpu(hw->HardwareType)) continue;
+                for each (ISensor^ sensor in hw->Sensors) {
+                    if (sensor->SensorType != sensor_type) continue;
+                    if (!sensor->Value.HasValue) continue;
+                    float v = static_cast<float>(sensor->Value.Value);
+                    if (v > max_value) max_value = v;
+                    if (!has_preferred || sensor->Name == preferred) {
+                        if (v > result) result = v;
+                    }
+                }
+            }
+        } catch (System::Exception^) {
+            return -1.0f;
+        }
+        return result > 0.0f ? result : max_value;
+    }
+
+    float read_gpu_sensor_containing(SensorType sensor_type, const wchar_t* substring,
+                                     bool fallback_any) {
+        if (!g_initialized) return -1.0f;
+        Computer^ computer = (Computer^)g_computer;
+        if (computer == nullptr) return -1.0f;
+        float result = -1.0f;
+        float max_value = -1.0f;
+        String^ needle = (gcnew String(substring))->ToLowerInvariant();
+        try {
+            for each (IHardware^ hw in computer->Hardware) {
+                if (!is_gpu(hw->HardwareType)) continue;
+                for each (ISensor^ sensor in hw->Sensors) {
+                    if (sensor->SensorType != sensor_type) continue;
+                    if (!sensor->Value.HasValue) continue;
+                    float v = static_cast<float>(sensor->Value.Value);
+                    if (v > max_value) max_value = v;
+                    if (sensor->Name->ToLowerInvariant()->Contains(needle) && v > result) {
+                        result = v;
+                    }
+                }
+            }
+        } catch (System::Exception^) {
+            return -1.0f;
+        }
+        if (result > 0.0f) return result;
+        return fallback_any ? max_value : -1.0f;
+    }
+
+    float read_memory_temperature() {
+        if (!g_initialized) return -1.0f;
+        Computer^ computer = (Computer^)g_computer;
+        if (computer == nullptr) return -1.0f;
+        float result = -1.0f;
+        try {
+            for each (IHardware^ hw in computer->Hardware) {
+                if (hw->HardwareType != HardwareType::Motherboard) continue;
+                for each (ISensor^ sensor in hw->Sensors) {
+                    if (sensor->SensorType != SensorType::Temperature) continue;
+                    if (!sensor->Value.HasValue) continue;
+                    if (!sensor->Name->ToLowerInvariant()->Contains(L"dimm")) continue;
+                    float v = static_cast<float>(sensor->Value.Value);
+                    if (v > result) result = v;
+                }
+            }
+        } catch (System::Exception^) {
+            return -1.0f;
+        }
+        return result;
     }
 }
 
@@ -173,23 +257,90 @@ __declspec(dllexport) float ohm_mainboard_temperature() {
 }
 
 __declspec(dllexport) float ohm_cpu_power() {
-    float v = read_sensor(HardwareType::Cpu, SensorType::Power, L"CPU Package");
+    float v = read_sensor(HardwareType::Cpu, SensorType::Power, L"CPU Package", true);
     if (v > 0) return v;
-    v = read_sensor(HardwareType::Cpu, SensorType::Power, L"Package");
+    v = read_sensor(HardwareType::Cpu, SensorType::Power, L"Package", true);
     if (v > 0) return v;
-    return read_sensor(HardwareType::Cpu, SensorType::Power, L"");
+    return read_sensor(HardwareType::Cpu, SensorType::Power, L"", true);
 }
 
-__declspec(dllexport) float ohm_cpu_voltage() {
-    float v = read_sensor(HardwareType::Cpu, SensorType::Voltage, L"CPU Core");
+__declspec(dllexport) float ohm_cpu_core_voltage() {
+    float v = read_sensor(HardwareType::Cpu, SensorType::Voltage, L"CPU Core", false);
     if (v > 0) return v;
-    v = read_sensor(HardwareType::Cpu, SensorType::Voltage, L"Core VID");
+    v = read_sensor(HardwareType::Cpu, SensorType::Voltage, L"CPU Core Voltage", false);
     if (v > 0) return v;
-    return read_sensor(HardwareType::Cpu, SensorType::Voltage, L"");
+    return read_sensor(HardwareType::Cpu, SensorType::Voltage, L"Vcore", false);
 }
 
 __declspec(dllexport) float ohm_cpu_fan_rpm() {
     return read_cpu_fan();
+}
+
+__declspec(dllexport) int ohm_gpu_name(wchar_t* buffer, int capacity) {
+    if (!g_initialized || buffer == nullptr || capacity <= 0) return -1;
+    Computer^ computer = (Computer^)g_computer;
+    if (computer == nullptr) return -1;
+    try {
+        for each (IHardware^ hw in computer->Hardware) {
+            if (!is_gpu(hw->HardwareType)) continue;
+            String^ name = hw->Name;
+            int length = System::Math::Min(name->Length, capacity - 1);
+            for (int i = 0; i < length; i++) buffer[i] = name[i];
+            buffer[length] = 0;
+            return length;
+        }
+    } catch (System::Exception^) {
+        return -1;
+    }
+    return -1;
+}
+
+__declspec(dllexport) float ohm_gpu_hotspot_temperature() {
+    float v = read_gpu_sensor(SensorType::Temperature, L"GPU Hot Spot");
+    if (v > 0) return v;
+    v = read_gpu_sensor_containing(SensorType::Temperature, L"hot spot", false);
+    if (v > 0) return v;
+    return read_gpu_sensor_containing(SensorType::Temperature, L"hotspot", false);
+}
+
+__declspec(dllexport) float ohm_gpu_core_clock_mhz() {
+    return read_gpu_sensor_containing(SensorType::Clock, L"core", false);
+}
+
+__declspec(dllexport) float ohm_gpu_memory_clock_mhz() {
+    return read_gpu_sensor_containing(SensorType::Clock, L"memory", false);
+}
+
+__declspec(dllexport) float ohm_gpu_power() {
+    float v = read_gpu_sensor(SensorType::Power, L"GPU Package");
+    if (v > 0) return v;
+    v = read_gpu_sensor(SensorType::Power, L"GPU Power");
+    if (v > 0) return v;
+    return read_gpu_sensor(SensorType::Power, L"");
+}
+
+__declspec(dllexport) float ohm_gpu_fan_rpm() {
+    return read_gpu_sensor_containing(SensorType::Fan, L"fan", true);
+}
+
+__declspec(dllexport) float ohm_gpu_vram_used_mb() {
+    float v = read_gpu_sensor_containing(SensorType::SmallData, L"memory used", false);
+    if (v > 0) return v;
+    return read_gpu_sensor_containing(SensorType::Data, L"memory used", false);
+}
+
+__declspec(dllexport) float ohm_gpu_vram_total_mb() {
+    float v = read_gpu_sensor_containing(SensorType::SmallData, L"memory total", false);
+    if (v > 0) return v;
+    return read_gpu_sensor_containing(SensorType::Data, L"memory total", false);
+}
+
+__declspec(dllexport) float ohm_gpu_vram_temperature() {
+    return read_gpu_sensor_containing(SensorType::Temperature, L"memory", false);
+}
+
+__declspec(dllexport) float ohm_memory_temperature() {
+    return read_memory_temperature();
 }
 
 } // extern "C"

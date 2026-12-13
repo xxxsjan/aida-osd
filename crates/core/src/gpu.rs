@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use crate::error::Result;
 use crate::pdh::PdhQuery;
+use xn_model::GpuSnapshot;
 
 pub struct GpuCollector {
     query: Option<PdhQuery>,
@@ -20,13 +21,14 @@ impl GpuCollector {
         }
     }
 
-    pub fn collect(&mut self) -> Result<Option<f32>> {
+    pub fn collect(&mut self) -> Result<GpuSnapshot> {
+        let mut snapshot = GpuSnapshot::default();
         let Some(query) = self.query.as_mut() else {
-            return Ok(None);
+            return Ok(snapshot);
         };
 
         let Ok(values) = query.values() else {
-            return Ok(None);
+            return Ok(snapshot);
         };
 
         // 按实例名中 '_' 后的 GPU 名聚合，再取各 GPU 中的最大值
@@ -42,6 +44,7 @@ impl GpuCollector {
         }
 
         let max = per_gpu.values().copied().fold(0.0f64, f64::max);
-        Ok(Some((max.round() as f32).clamp(0.0, 100.0)))
+        snapshot.usage_percent = Some((max.round() as f32).clamp(0.0, 100.0));
+        Ok(snapshot)
     }
 }

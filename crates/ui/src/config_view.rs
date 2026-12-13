@@ -259,7 +259,7 @@ impl Render for ConfigView {
                     Self::toggle_row(
                         cx,
                         "toggle-cpu-voltage",
-                        "电压（V）",
+                        "核心电压（V）",
                         draft.show_cpu_voltage,
                         |draft| draft.show_cpu_voltage = !draft.show_cpu_voltage,
                     ),
@@ -269,20 +269,85 @@ impl Render for ConfigView {
                 .flex_col()
                 .gap_3()
                 .w_full()
+                .child(div().text_sm().text_color(theme::muted()).child("GPU"))
+                .child(Self::two_columns(
+                    Self::toggle_row(
+                        cx,
+                        "toggle-gpu-temp",
+                        "温度（°C）",
+                        draft.show_gpu_temp,
+                        |draft| draft.show_gpu_temp = !draft.show_gpu_temp,
+                    ),
+                    Self::toggle_row(
+                        cx,
+                        "toggle-gpu-hotspot-temp",
+                        "核心热点温度（°C）",
+                        draft.show_gpu_hotspot_temp,
+                        |draft| draft.show_gpu_hotspot_temp = !draft.show_gpu_hotspot_temp,
+                    ),
+                ))
                 .child(Self::two_columns(
                     Self::toggle_row(
                         cx,
                         "toggle-gpu-usage",
-                        "占用率",
+                        "占用率（D3D/Total）",
                         draft.show_gpu_usage,
                         |draft| draft.show_gpu_usage = !draft.show_gpu_usage,
                     ),
                     Self::toggle_row(
                         cx,
-                        "toggle-gpu-temp",
-                        "温度",
-                        draft.show_gpu_temp,
-                        |draft| draft.show_gpu_temp = !draft.show_gpu_temp,
+                        "toggle-gpu-frequency",
+                        "频率（MHz）",
+                        draft.show_gpu_frequency,
+                        |draft| draft.show_gpu_frequency = !draft.show_gpu_frequency,
+                    ),
+                ))
+                .child(Self::two_columns(
+                    Self::toggle_row(
+                        cx,
+                        "toggle-gpu-power",
+                        "热功耗（W）",
+                        draft.show_gpu_power,
+                        |draft| draft.show_gpu_power = !draft.show_gpu_power,
+                    ),
+                    Self::toggle_row(
+                        cx,
+                        "toggle-gpu-fan",
+                        "风扇转速（RPM）",
+                        draft.show_gpu_fan,
+                        |draft| draft.show_gpu_fan = !draft.show_gpu_fan,
+                    ),
+                ))
+                .child(Self::two_columns(
+                    Self::toggle_row(
+                        cx,
+                        "toggle-gpu-vram-usage",
+                        "显存占用（%）",
+                        draft.show_gpu_vram_usage,
+                        |draft| draft.show_gpu_vram_usage = !draft.show_gpu_vram_usage,
+                    ),
+                    Self::toggle_row(
+                        cx,
+                        "toggle-gpu-vram-used",
+                        "显存占用量",
+                        draft.show_gpu_vram_used,
+                        |draft| draft.show_gpu_vram_used = !draft.show_gpu_vram_used,
+                    ),
+                ))
+                .child(Self::two_columns(
+                    Self::toggle_row(
+                        cx,
+                        "toggle-gpu-vram-temp",
+                        "显存温度（°C）",
+                        draft.show_gpu_vram_temp,
+                        |draft| draft.show_gpu_vram_temp = !draft.show_gpu_vram_temp,
+                    ),
+                    Self::toggle_row(
+                        cx,
+                        "toggle-gpu-vram-frequency",
+                        "显存频率（MHz）",
+                        draft.show_gpu_vram_frequency,
+                        |draft| draft.show_gpu_vram_frequency = !draft.show_gpu_vram_frequency,
                     ),
                 )),
             ConfigTab::Memory => div()
@@ -294,11 +359,17 @@ impl Render for ConfigView {
                     Self::toggle_row(
                         cx,
                         "toggle-memory",
-                        "占用率",
+                        "占用率（%）",
                         draft.show_memory,
                         |draft| draft.show_memory = !draft.show_memory,
                     ),
-                    div().flex_1(),
+                    Self::toggle_row(
+                        cx,
+                        "toggle-memory-temp",
+                        "温度（°C）",
+                        draft.show_memory_temp,
+                        |draft| draft.show_memory_temp = !draft.show_memory_temp,
+                    ),
                 )),
         };
 
