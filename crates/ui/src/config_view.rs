@@ -27,7 +27,9 @@ impl ConfigTab {
         }
     }
     fn label(self) -> &'static str { self.panel_id().label() }
-    fn all() -> [ConfigTab; 5] { [ConfigTab::Network, ConfigTab::Cpu, ConfigTab::Memory, ConfigTab::Gpu, ConfigTab::Board] }
+    fn all() -> [ConfigTab; 5] {
+        [ConfigTab::Network, ConfigTab::Cpu, ConfigTab::Memory, ConfigTab::Gpu, ConfigTab::Board]
+    }
 }
 
 pub struct ConfigView {
@@ -36,7 +38,6 @@ pub struct ConfigView {
     draft: DisplayConfig,
     synced: DisplayConfig,
     tab: ConfigTab,
-    picker_open: bool,
 }
 
 fn entry_from_sort_key(sort_key: &str) -> Option<MetricEntry> {
@@ -47,6 +48,23 @@ fn entry_from_sort_key(sort_key: &str) -> Option<MetricEntry> {
     } else {
         None
     }
+}
+
+fn aida_kind_label(kind: &str) -> &'static str {
+    match kind {
+        "temp" => "温度",
+        "fan" => "风扇",
+        "duty" => "占空比",
+        "volt" => "电压",
+        "curr" => "电流",
+        "pwr" => "功耗",
+        _ => "数值",
+    }
+}
+
+/// AIDA 传感器可能重名（如 CPU 温度与 CPU 风扇都叫 CPU），追加类别以便区分
+fn aida_display_label(sensor: &AidaSensor) -> String {
+    format!("{}（{}）", sensor.label, aida_kind_label(&sensor.kind))
 }
 
 impl ConfigView {
@@ -70,7 +88,6 @@ impl ConfigView {
             synced: draft.clone(),
             draft,
             tab: ConfigTab::Cpu,
-            picker_open: false,
         }
     }
 
@@ -79,7 +96,7 @@ impl ConfigView {
             MetricEntry::Builtin { key } => builtin_label(key).unwrap_or(key.as_str()).to_string(),
             MetricEntry::Aida { sensor_id } => sensors
                 .iter().find(|s| &s.id == sensor_id)
-                .map(|s| s.label.clone())
+                .map(aida_display_label)
                 .unwrap_or_else(|| sensor_id.clone()),
         }
     }
@@ -91,42 +108,40 @@ impl ConfigView {
         }
     }
 
-    // ── 可点击元素全部做成 ConfigView 方法，div 作为函数直接返回值 ──────
-
-    fn tab_button(cx: &mut Context<Self>, id: &'static str, tab: ConfigTab) -> impl IntoElement + use<> {
-        let active = cx.entity().read(cx).tab == tab;
-        let label = tab.label();
+    // ── 左侧板块导航 ───────────────────────────────────────────────────
+    fn nav_item(cx: &mut Context<Self>, idx: usize, tab: ConfigTab, active: bool) -> impl IntoElement + use<> {
+        let id_str = format!("nav-{idx}");
         div()
-            .id(id)
-            .h(px(36.0))
-            .px_3().flex().flex_col().justify_end()
-            .cursor_pointer()
+            .id(id_str)
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.tab = tab;
-                this.picker_open = false;
                 cx.notify();
             }))
-            .child(div().mb_2().text_sm()
-                .text_color(if active { theme::accent() } else { theme::muted() })
-                .child(label))
-            .child(div().h(px(2.0)).w_full()
-                .bg(if active { theme::accent() } else { theme::window().alpha(0.0) }))
+            .h(px(30.0)).px_2().rounded_md().flex().items_center()
+            .cursor_pointer()
+            .when(active, |s| s.bg(theme::card()).border_1().border_color(theme::accent()))
+            .hover(|s| s.bg(theme::card()))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(if active { theme::accent() } else { theme::muted() })
+                    .child(tab.label()),
+            )
     }
 
-    fn button<F: Fn(&mut Self, &mut Window, &mut App) + 'static>(
-        cx: &mut Context<Self>, id: &'static str, label: &'static str, primary: bool, on_click: F,
-    ) -> impl IntoElement + use<F> {
+    // ── 显示顺序行 ────────────────────────────────────────────────────
+    fn order_row(
+        cx: &mut Context<Self>, index: usize, total: usize, label: String, panel_id: PanelId,
+    ) -> impl IntoElement + use<> {
         div()
-            .id(id).px_3().py_1().rounded_md().border_1()
-            .border_color(if primary { theme::accent() } else { theme::border() })
-            .bg(if primary { theme::accent() } else { theme::window() })
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| { on_click(this, window, cx); }))
-            .child(div().text_sm()
-                .text_color(if primary { theme::text() } else { theme::muted() })
-                .child(label))
+            .h(px(30.0)).flex().items_center().gap_2().px_2()
+            .rounded_md().bg(theme::card())
+            .child(div().flex_1().text_sm().text_color(theme::text()).child(label))
+            .child(Self::up_btn(cx, index, panel_id))
+            .child(Self::down_btn(cx, index, total, panel_id))
+            .child(Self::remove_btn(cx, index, panel_id))
     }
 
-    // ▲ 按钮
     fn up_btn(cx: &mut Context<Self>, index: usize, panel_id: PanelId) -> impl IntoElement + use<> {
         let id_str = format!("up-{}-{index:?}", panel_id as u8);
         div()
@@ -139,13 +154,13 @@ impl ConfigView {
                 }
             }))
             .text_xs()
-            .text_color(if index > 0 { theme::text() } else { theme::muted() })
+            .text_color(if index > 0 { theme::muted() } else { theme::dim() })
             .cursor_pointer()
+            .hover(|s| s.text_color(theme::accent()))
             .when(index == 0, |s| s.opacity(0.3))
-            .child("▲")
+            .child("上移")
     }
 
-    // ▼ 按钮
     fn down_btn(cx: &mut Context<Self>, index: usize, total: usize, panel_id: PanelId) -> impl IntoElement + use<> {
         let id_str = format!("dn-{}-{index:?}", panel_id as u8);
         div()
@@ -158,13 +173,13 @@ impl ConfigView {
                 }
             }))
             .text_xs()
-            .text_color(if index < total - 1 { theme::text() } else { theme::muted() })
+            .text_color(if index < total - 1 { theme::muted() } else { theme::dim() })
             .cursor_pointer()
+            .hover(|s| s.text_color(theme::accent()))
             .when(index == total - 1, |s| s.opacity(0.3))
-            .child("▼")
+            .child("下移")
     }
 
-    // × 按钮
     fn remove_btn(cx: &mut Context<Self>, index: usize, panel_id: PanelId) -> impl IntoElement + use<> {
         let id_str = format!("rm-{}-{index:?}", panel_id as u8);
         div()
@@ -181,9 +196,9 @@ impl ConfigView {
             .child("×")
     }
 
-    // picker 里单个可选指标
-    fn picker_option(cx: &mut Context<Self>, sort_key: String, label: String, panel_id: PanelId) -> impl IntoElement + use<> {
-        let id_str = format!("po-{}-{}", panel_id as u8, sort_key);
+    // ── 可选指标行：点 + 直接加入 ─────────────────────────────────────
+    fn add_row(cx: &mut Context<Self>, sort_key: String, label: String, panel_id: PanelId) -> impl IntoElement + use<> {
+        let id_str = format!("add-{}-{}", panel_id as u8, sort_key);
         div()
             .id(id_str)
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -195,163 +210,143 @@ impl ConfigView {
             .h(px(30.0)).flex().items_center().gap_2().px_2().rounded_md()
             .hover(|s| s.bg(theme::card()))
             .cursor_pointer()
-            .child(div().text_sm().text_color(theme::text()).child(label))
-    }
-
-    // picker 取消按钮
-    fn picker_cancel(cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        div()
-            .id("picker-cancel").px_3().py_1().rounded_md().border_1()
-            .border_color(theme::border()).bg(theme::window())
-            .cursor_pointer()
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.picker_open = false;
-                cx.notify();
-            }))
-            .child(div().text_sm().text_color(theme::muted()).child("取消"))
-    }
-
-    // picker 全部添加按钮
-    fn picker_add_all(cx: &mut Context<Self>, available: Vec<(String, String)>, panel_id: PanelId) -> impl IntoElement + use<> {
-        let count = available.len();
-        div()
-            .id("picker-add-all").px_3().py_1().rounded_md().border_1()
-            .border_color(theme::accent()).bg(theme::accent())
-            .cursor_pointer()
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                let p = this.draft.panel_mut(panel_id);
-                for (sort_key, _) in &available {
-                    if let Some(entry) = entry_from_sort_key(sort_key) {
-                        p.entries.push(entry);
-                    }
-                }
-                this.picker_open = false;
-                cx.notify();
-            }))
-            .child(div().text_sm().text_color(theme::text()).child(format!("全部添加 ({count})")))
-    }
-
-    // "+" 添加指标按钮
-    fn add_toggle(cx: &mut Context<Self>, open: bool) -> impl IntoElement + use<> {
-        div()
-            .id("add-toggle")
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.picker_open = !this.picker_open;
-                cx.notify();
-            }))
-            .h(px(32.0)).flex().items_center().justify_center()
-            .rounded_md().border_1().border_color(theme::border()).border_dashed()
-            .cursor_pointer()
-            .hover(|s| s.border_color(theme::accent()))
-            .child(div().text_sm().text_color(theme::muted())
-                .child(if open { "关闭" } else { "+ 添加指标" }))
-    }
-
-    // 单个标签行
-    fn tag_row(
-        &self, cx: &mut Context<Self>, index: usize, total: usize,
-        entry: &MetricEntry, sensors: &[AidaSensor],
-    ) -> impl IntoElement {
-        let panel_id = self.tab.panel_id();
-        let label = Self::entry_label(entry, sensors);
-
-        div()
-            .h(px(32.0)).flex().items_center().gap_2().px_2()
-            .rounded_md().bg(theme::card())
-            .child(div().flex().flex_col().items_center().gap_px().w(px(16.0))
-                .child(Self::up_btn(cx, index, panel_id))
-                .child(Self::down_btn(cx, index, total, panel_id)))
             .child(div().flex_1().text_sm().text_color(theme::text()).child(label))
-            .child(Self::remove_btn(cx, index, panel_id))
+            .child(div().text_sm().text_color(theme::accent()).child("+"))
+    }
+
+    fn section_title(text: &'static str) -> impl IntoElement + use<> {
+        div().text_xs().text_color(theme::dim()).pt_1().child(text)
+    }
+
+    fn pane_title(title: &'static str, meta: String) -> impl IntoElement + use<> {
+        div()
+            .flex().items_center().justify_between()
+            .child(div().text_sm().text_color(theme::text()).child(title))
+            .child(div().text_xs().text_color(theme::dim()).child(meta))
+    }
+
+    fn button<F: Fn(&mut Self, &mut Window, &mut App) + 'static>(
+        cx: &mut Context<Self>, id: &'static str, label: &'static str, primary: bool, on_click: F,
+    ) -> impl IntoElement + use<F> {
+        div()
+            .id(id).px_3().py_1().rounded_md().border_1()
+            .border_color(if primary { theme::accent() } else { theme::border() })
+            .bg(if primary { theme::accent() } else { theme::window() })
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| { on_click(this, window, cx); }))
+            .child(div().text_sm()
+                .text_color(if primary { theme::text() } else { theme::muted() })
+                .child(label))
     }
 }
 
 impl Render for ConfigView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let draft = &self.draft;
-        let sensors = self.sensors.read(cx).clone();
         let panel_id = self.tab.panel_id();
-        let panel_cfg = draft.panel(panel_id).clone();
-        let is_picker_open = self.picker_open;
+        let panel_cfg = self.draft.panel(panel_id).clone();
+        let sensors = self.sensors.read(cx).clone();
         let total = panel_cfg.entries.len();
 
-        // 标签列表
-        let mut tag_list = div().flex().flex_col().gap_1().w_full();
-        for (i, entry) in panel_cfg.entries.iter().enumerate() {
-            tag_list = tag_list.child(self.tag_row(cx, i, total, entry, &sensors));
-        }
-
-        // picker 数据
-        let selected_keys: std::collections::HashSet<String> = panel_cfg.entries.iter().map(Self::entry_sort_key).collect();
-        let mut options: Vec<(String, String)> = Vec::new();
-        for (key, label) in builtin_keys_for_group(panel_id) {
-            options.push((format!("builtin:{key}"), label.to_string()));
-        }
-        if let Some(group) = panel_id.aida_group() {
-            for sensor in sensors.iter().filter(|s| s.group == group) {
-                options.push((format!("aida:{}", sensor.id), format!("{} ({})", sensor.label, sensor.kind)));
-            }
-        }
-        let available: Vec<(String, String)> = options.into_iter().filter(|(k, _)| !selected_keys.contains(k)).collect();
-
-        // picker 选项列表
-        let mut picker_list = div().flex().flex_col().gap_1().mt_2();
-        for (sort_key, label) in &available {
-            picker_list = picker_list.child(Self::picker_option(cx, sort_key.clone(), label.clone(), panel_id));
-        }
-
-        // 组装 content
-        let mut content = div().flex().flex_col().gap_3().w_full();
-        if total == 0 {
-            content = content.child(div().text_sm().text_color(theme::muted()).text_center().py_4().child("暂无标签，点击下方 + 添加"));
-        } else {
-            content = content.child(tag_list);
-        }
-        content = content.child(Self::add_toggle(cx, is_picker_open));
-
-        if is_picker_open {
-            let mut picker_body = div()
-                .flex().flex_col().gap_1().w_full().border_1().border_color(theme::border()).rounded_md().p_2()
-                .child(div().flex().items_center().justify_between()
-                    .child(div().text_sm().text_color(theme::accent()).child("选择要添加的指标"))
-                    .child(div().flex().gap_2()
-                        .child(Self::picker_cancel(cx))
-                        .child(Self::picker_add_all(cx, available.clone(), panel_id))));
-
-            if available.is_empty() {
-                picker_body = picker_body.child(
-                    div().text_sm().text_color(theme::muted()).py_2().text_center()
-                        .child("当前板块的所有指标都已添加"),
-                );
-            } else {
-                picker_body = picker_body.child(picker_list);
-            }
-            content = content.child(picker_body);
-        }
-
-        // tabs row
-        let mut tabs_row = div().flex().items_center().border_b_1().border_color(theme::border());
+        // 左导航
+        let mut nav_col = div().flex().flex_col().gap_1().w(px(84.0)).flex_none();
         for (i, tab) in ConfigTab::all().into_iter().enumerate() {
-            let id = match i { 0 => "tab-network", 1 => "tab-cpu", 2 => "tab-memory", 3 => "tab-gpu", _ => "tab-board" };
-            tabs_row = tabs_row.child(Self::tab_button(cx, id, tab));
+            nav_col = nav_col.child(Self::nav_item(cx, i, tab, tab == self.tab));
         }
+
+        // 右栏 1：显示顺序
+        let mut order_list = div().flex().flex_col().gap_1().w_full();
+        if total == 0 {
+            order_list = order_list.child(
+                div().text_xs().text_color(theme::muted()).py_4()
+                    .child("暂无标签，从右侧点击 + 添加"),
+            );
+        } else {
+            for (i, entry) in panel_cfg.entries.iter().enumerate() {
+                let label = Self::entry_label(entry, &sensors);
+                order_list = order_list.child(Self::order_row(cx, i, total, label, panel_id));
+            }
+        }
+        let order_pane = div().flex().flex_col().gap_2().flex_1().min_w(px(0.0))
+            .child(Self::pane_title("显示顺序", format!("{total} 项")))
+            .child(
+                div().id("order-scroll").flex_1().min_h(px(0.0)).overflow_y_scroll()
+                    .child(order_list),
+            );
+
+        // 右栏 2：可选指标
+        let selected: std::collections::HashSet<String> =
+            panel_cfg.entries.iter().map(Self::entry_sort_key).collect();
+
+        let mut avail_body = div().flex().flex_col().gap_1().w_full();
+        let mut avail_count = 0usize;
+
+        let builtins: Vec<(&'static str, &'static str)> = builtin_keys_for_group(panel_id)
+            .into_iter()
+            .filter(|(k, _)| !selected.contains(&format!("builtin:{k}")))
+            .collect();
+        if !builtins.is_empty() {
+            avail_body = avail_body.child(Self::section_title("内置指标"));
+            for (k, l) in builtins {
+                avail_count += 1;
+                avail_body = avail_body.child(Self::add_row(cx, format!("builtin:{k}"), l.to_string(), panel_id));
+            }
+        }
+
+        let aida_rows: Vec<(String, String)> = panel_id
+            .aida_group()
+            .map(|group| {
+                sensors.iter()
+                    .filter(|s| s.group == group)
+                    .filter(|s| !selected.contains(&format!("aida:{}", s.id)))
+                    .map(|s| (s.id.clone(), aida_display_label(s)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !aida_rows.is_empty() {
+            avail_body = avail_body.child(Self::section_title("AIDA 传感器"));
+            for (id, label) in aida_rows {
+                avail_count += 1;
+                avail_body = avail_body.child(Self::add_row(cx, format!("aida:{id}"), label, panel_id));
+            }
+        }
+
+        if avail_count == 0 {
+            avail_body = avail_body.child(
+                div().text_xs().text_color(theme::muted()).py_4()
+                    .child("当前板块指标已全部添加"),
+            );
+        }
+
+        let avail_pane = div().flex().flex_col().gap_2().flex_1().min_w(px(0.0))
+            .child(Self::pane_title("可选指标", format!("{avail_count} 项")))
+            .child(
+                div().id("avail-scroll").flex_1().min_h(px(0.0)).overflow_y_scroll()
+                    .child(avail_body),
+            );
 
         div()
-            .size_full().flex().flex_col().gap_3().p_3().bg(theme::window()).text_color(theme::text())
+            .size_full().flex().flex_col().gap_3().p_3()
+            .bg(theme::window()).text_color(theme::text())
             .child(div().text_base().text_color(theme::accent()).child("监控内容"))
-            .child(tabs_row)
-            .child(div().id("config-scroll").flex_1().min_h(px(0.0)).pt_1().overflow_y_scroll().child(content))
-            .child(div().flex().justify_end().gap_2()
-                .child(Self::button(cx, "apply-config", "应用", true, |this, _, cx| {
-                    let next = this.draft.clone();
-                    this.config.update(cx, |config, cx| {
-                        *config = next.clone();
-                        config.save();
-                        cx.notify();
-                    });
-                    this.synced = next;
-                }))
-                .child(Self::button(cx, "cancel-config", "取消", false, |_, window, _| window.remove_window())))
-            .child(div().text_xs().text_color(theme::dim()).child("提示：右键悬浮窗可重新打开此窗口"))
+            .child(
+                div().flex().flex_1().min_h(px(0.0)).gap_4()
+                    .child(nav_col)
+                    .child(order_pane)
+                    .child(avail_pane),
+            )
+            .child(
+                div().flex().items_center().justify_between()
+                    .child(div().text_xs().text_color(theme::dim()).child("提示：右键悬浮窗可重新打开此窗口"))
+                    .child(div().flex().gap_2()
+                        .child(Self::button(cx, "apply-config", "应用", true, |this, _, cx| {
+                            let next = this.draft.clone();
+                            this.config.update(cx, |config, cx| {
+                                *config = next.clone();
+                                config.save();
+                                cx.notify();
+                            });
+                            this.synced = next;
+                        }))
+                        .child(Self::button(cx, "cancel-config", "取消", false, |_, window, _| window.remove_window()))),
+            )
     }
 }

@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use crossbeam_channel::Receiver;
 use gpui::{
-    App, Context, Entity, IntoElement, MouseButton, ParentElement, Render, Styled, Task, Window,
-    WindowControlArea, div, prelude::*, px, rgb, size,
+    App, Context, Entity, IntoElement, MouseButton, ParentElement, Pixels, Render, Styled, Task,
+    Window, WindowControlArea, div, prelude::*, px, rgb, size,
 };
 use xn_model::{AidaSensor, DisplayConfig, SystemSnapshot};
 
@@ -78,48 +78,64 @@ impl Render for MonitorView {
         let config = self.config.read(cx).clone();
         let sensors = self.sensors.read(cx).clone();
         let spec = build_spec(&config, self.snapshot.as_ref(), &sensors);
-        if (self.last_width - spec.width).abs() > 0.5 {
-            self.last_width = spec.width;
-            window.resize(size(px(spec.width), px(BAR_HEIGHT)));
-        }
 
-        let mut metrics = div().h_full().flex().flex_1().items_center().gap_3();
+        let label_size = px(12.0);
+        let item_size = px(14.0);
+
+        let mut metrics = div().h_full().flex().items_center().gap_3();
+        let mut content_width = 0.0f32;
+
         if let Some(placeholder) = spec.placeholder.as_ref() {
+            content_width += measure_line(window, &placeholder.text, label_size);
             metrics = metrics.child(
                 div()
                     .text_xs()
                     .text_color(rgb(placeholder.color))
                     .child(placeholder.text.clone()),
             );
+        } else {
+            for (gi, group) in spec.groups.iter().enumerate() {
+                if gi > 0 {
+                    content_width += 12.0;
+                }
+                let mut content = div().h_full().flex().items_center().gap_2();
+                let mut parts = 0usize;
+                if !group.label.is_empty() {
+                    if parts > 0 {
+                        content_width += 8.0;
+                    }
+                    content_width += measure_line(window, &group.label, label_size);
+                    parts += 1;
+                    content = content.child(
+                        div()
+                            .text_xs()
+                            .text_color(theme::muted())
+                            .child(group.label.clone()),
+                    );
+                }
+                for item in &group.items {
+                    if parts > 0 {
+                        content_width += 8.0;
+                    }
+                    content_width += measure_line(window, &item.text, item_size);
+                    parts += 1;
+                    content = content.child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(item.color))
+                            .whitespace_nowrap()
+                            .child(item.text.clone()),
+                    );
+                }
+                metrics = metrics.child(content);
+            }
         }
-        for group in &spec.groups {
-            let mut content = div()
-                .w(px(group.width))
-                .h_full()
-                .flex()
-                .items_center()
-                .gap_2();
-            if group.justify_between {
-                content = content.justify_between();
-            }
-            if !group.label.is_empty() {
-                content = content.child(
-                    div()
-                        .text_xs()
-                        .text_color(theme::muted())
-                        .child(group.label.clone()),
-                );
-            }
-            for item in &group.items {
-                content = content.child(
-                    div()
-                        .text_sm()
-                        .text_color(rgb(item.color))
-                        .whitespace_nowrap()
-                        .child(item.text.clone()),
-                );
-            }
-            metrics = metrics.child(content);
+
+        // 窗口宽度贴合内容：内容宽 + 左右 padding 16 + 边框 2 + 余量
+        let bar_width = (content_width + 24.0).max(120.0);
+        if (self.last_width - bar_width).abs() > 0.5 {
+            self.last_width = bar_width;
+            window.resize(size(px(bar_width), px(BAR_HEIGHT)));
         }
 
         div()
@@ -129,6 +145,8 @@ impl Render for MonitorView {
             .items_center()
             .px_2()
             .bg(rgb(spec.background).alpha(0.9))
+            .border_1()
+            .border_color(rgb(0xffffff).alpha(0.18))
             .rounded_md()
             .overflow_hidden()
             .on_mouse_down(
@@ -141,4 +159,17 @@ impl Render for MonitorView {
             .window_control_area(WindowControlArea::Drag)
             .child(metrics)
     }
+}
+
+/// 按当前字体测量一行文本的像素宽度，用于让窗口宽度贴合内容
+fn measure_line(window: &Window, text: &str, font_size: Pixels) -> f32 {
+    if text.is_empty() {
+        return 0.0;
+    }
+    let style = window.text_style();
+    let run = style.to_run(text.len());
+    let layout = window
+        .text_system()
+        .layout_line(text, font_size, &[run], None);
+    f32::from(layout.width)
 }

@@ -1,5 +1,21 @@
 $ErrorActionPreference = "Stop"
 
+# 部分环境下 Get-FileHash 不可用（模块路径异常），改用 .NET 直接计算 SHA256
+function Get-FileHashHex {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return ""
+    }
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        $bytes = $sha.ComputeHash($stream)
+        return ([System.BitConverter]::ToString($bytes)).Replace("-", "")
+    } finally {
+        $stream.Dispose()
+    }
+}
+
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
 
@@ -158,7 +174,7 @@ try {
     if (-not (Build-App)) {
         exit 1
     }
-    $lastHash = (Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash
+    $lastHash = Get-FileHashHex -Path $Exe
     if (-not (Stop-App)) {
         Write-Host "[error] could not stop the previous instance."
         exit 1
@@ -183,7 +199,7 @@ try {
             continue
         }
 
-        $hash = (Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash
+        $hash = Get-FileHashHex -Path $Exe
         if ($hash -eq $lastHash -and $null -ne $script:App -and -not $script:App.HasExited) {
             Write-Host "[watch] executable unchanged; restart skipped."
             continue

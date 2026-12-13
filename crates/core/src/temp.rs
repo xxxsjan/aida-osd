@@ -46,7 +46,7 @@ fn parse_aida64_sensors(data: &str) -> Vec<AidaSensor> {
             else {
                 continue;
             };
-            if !value.is_finite() || id.is_empty() || label.is_empty() || is_disk_sensor(&label) {
+            if !value.is_finite() || id.is_empty() || label.is_empty() {
                 continue;
             }
             let group = aida_sensor_group(&label);
@@ -67,13 +67,6 @@ fn xml_field(entry: &str, name: &str) -> Option<String> {
         .split_once(&format!("<{name}>"))
         .and_then(|(_, value)| value.split_once(&format!("</{name}>")))
         .map(|(value, _)| value.trim().to_string())
-}
-
-fn is_disk_sensor(label: &str) -> bool {
-    let label = label.to_ascii_lowercase();
-    ["ssd", "hdd", "nvme", "sata", "disk", "drive"]
-        .iter()
-        .any(|token| label.contains(token))
 }
 
 fn aida_sensor_group(label: &str) -> String {
@@ -167,15 +160,16 @@ mod tests {
     }
 
     #[test]
-    fn skips_disk_sensors() {
+    fn keeps_disk_sensors_in_board_group() {
         let data = concat!(
             "<temp><id>0</id><label>NVMe SSD</label><value>41.0</value></temp>",
             "<temp><id>1</id><label>HDD</label><value>33.0</value></temp>",
             "<temp><id>2</id><label>CPU Package</label><value>61.0</value></temp>",
         );
         let sensors = parse_aida64_sensors(data);
-        assert_eq!(sensors.len(), 1);
-        assert_eq!(sensors[0].label, "CPU Package");
+        assert_eq!(sensors.len(), 3);
+        assert_eq!(sensors[0].group, "主板");
+        assert_eq!(sensors[1].group, "主板");
     }
 }
 

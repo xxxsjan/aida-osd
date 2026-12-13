@@ -81,7 +81,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
             let value = s.cpu.performance_frequency_mhz;
             ItemSpec {
                 text: value
-                    .map(|mhz| format!("P{mhz:.0}MHz"))
+                    .map(|mhz| format!("{mhz:.0}MHz"))
                     .unwrap_or_else(|| "--".into()),
                 color: option_color(value, colors::CPU),
             }
@@ -96,7 +96,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
             let value = s.cpu.efficiency_frequency_mhz;
             ItemSpec {
                 text: value
-                    .map(|mhz| format!("E{mhz:.0}MHz"))
+                    .map(|mhz| format!("{mhz:.0}MHz"))
                     .unwrap_or_else(|| "--".into()),
                 color: option_color(value, colors::CPU),
             }
@@ -403,6 +403,10 @@ fn aida_value(sensor: &AidaSensor) -> String {
         "pwr" => format!("{:.0}W", sensor.value),
         _ => format!("{:.1}", sensor.value),
     };
+    // CPU VID 只显示数值，不在悬浮窗上带名称
+    if sensor.label.eq_ignore_ascii_case("cpu vid") {
+        return value;
+    }
     format!("{} {value}", sensor.label)
 }
 

@@ -34,7 +34,7 @@ native/       C++/CLI 温度桥接源码与构建脚本
 - CPU 页可选：温度、占用率、热功耗、风扇转速、频率、性能核频率、能效核频率、核心电压；核心电压读取 AIDA64 共享内存中标签为 `CPU Core` 的值，不使用 `CPU VID`；P/E 核频率来自 LibreHardwareMonitor 每核时钟，功耗/风扇/P/E 频率通常需要管理员权限，AIDA64 共享数据缺失时电压显示 `--`
 - GPU 页可选：温度、核心热点温度、核心/显存频率、热功耗、风扇转速、显存占用百分比、显存占用量、显存温度；显存温度取决于显卡是否暴露传感器，缺失时显示 `--`
 - 内存页可选：占用率、温度；内存温度来自主板 DIMM 传感器，通常需要管理员权限，主板未暴露时显示 `--`
-- AIDA64 扩展传感器：CPU / GPU / 内存 / 主板页会列出 AIDA64 共享内存中的温度、风扇、占用、电压、电流和功耗项（磁盘相关项已排除），按标签自动归组；新发现的项默认不显示，勾选后才加入横条并自动扩宽
+- AIDA64 扩展传感器：CPU / GPU / 内存 / 主板页会列出 AIDA64 共享内存中的温度、风扇、占用、电压、电流和功耗项（磁盘相关项归入主板页），按标签自动归组；新发现的项默认不显示，勾选后才加入横条并自动扩宽
 - 配置窗口：独立原生窗口，勾选要显示的数据项，应用后保存到本地；直接编辑 `%APPDATA%\xn-monitor\config.json` 会自动热加载，无需重启
 - 系统托盘：左键点击或右键菜单“设置”重新打开配置窗口；右键“退出”关闭程序
 - 首次运行（无配置文件）自动弹出配置窗口；此后直接显示悬浮窗。右键悬浮窗可重新打开配置。
@@ -47,10 +47,10 @@ native/       C++/CLI 温度桥接源码与构建脚本
 
 ```bat
 :: 日常启动
-start.bat
+node start.js
 
-:: 开发监听：crates/ 与 Cargo.toml 变化后自动重建并重启
-start.bat dev
+:: 开发监听：改 crates/hot 只重建 dll 并热更新悬浮条；其余改动重建并重启
+node start.js dev
 
 :: 交互式监听（需 cargo install bacon；b 构建 / r 运行 / c clippy）
 bacon
@@ -65,9 +65,9 @@ cd ..
 cargo build -p xn-monitor
 ```
 
-`start.bat` 会用 `no-console` 特性构建 GUI 版本并后台启动，构建完成后终端自动退出，不再占着窗口；关闭应用也不会留下终端。`start.bat dev` 仍保留控制台，用于查看构建和监听日志。
+`node start.js` 会用 `no-console` 特性构建 GUI 版本并启动，启动器窗口保持运行：按 Ctrl+C 或关闭该窗口会同时结束 xn-monitor；从托盘退出程序后启动器也会自动退出。`node start.js dev` 仍保留控制台，用于查看构建和监听日志。
 
-`start.bat dev` 使用仓库自带的 `scripts/dev.ps1` 监听，不依赖 `cargo-watch`：构建失败时保留当前运行实例，构建成功后从 cargo target 目录下的 `dev-runs/xn-monitor` 独立副本重启，避免 Windows 锁定正在运行的 exe。
+`node start.js dev` 使用仓库自带的 `scripts/dev.ps1` 监听，不依赖 `cargo-watch`：构建失败时保留当前运行实例，构建成功后从 cargo target 目录下的 `dev-runs/xn-monitor` 独立副本重启，避免 Windows 锁定正在运行的 exe。
 
 `crates/core/build.rs` 会把 `ohm_bridge.dll` 与 `LibreHardwareMonitorLib.dll` 复制到可执行文件目录；程序运行时需要这两个 DLL 同目录。仓库根目录已附带预编译 DLL，通常无需重新编译桥接。
 

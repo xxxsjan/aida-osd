@@ -188,7 +188,7 @@ fn make_open_config(
 
         let view_config = config.clone();
         let view_sensors = sensors.clone();
-        let opening = cx.open_window(config_options(), move |_, cx| {
+        let opening = cx.open_window(config_options(cx), move |_, cx| {
             cx.new(|cx| ConfigView::new(view_config.clone(), view_sensors.clone(), cx))
         });
         let registry = windows.clone();
@@ -225,12 +225,28 @@ fn monitor_options() -> WindowOptions {
     }
 }
 
-fn config_options() -> WindowOptions {
+fn config_options(cx: &App) -> WindowOptions {
+    let width = px(720.0);
+    let height = px(440.0);
+    // 打开时水平居中，上边缘对齐屏幕垂直中线
+    let bounds = cx
+        .primary_display()
+        .map(|display| {
+            let area = display.visible_bounds();
+            Bounds {
+                origin: point(
+                    area.origin.x + (area.size.width - width) / 2.0,
+                    area.origin.y + area.size.height / 2.0,
+                ),
+                size: size(width, height),
+            }
+        })
+        .unwrap_or(Bounds {
+            origin: point(px(400.0), px(140.0)),
+            size: size(width, height),
+        });
     WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds {
-            origin: point(px(480.0), px(180.0)),
-            size: size(px(360.0), px(500.0)),
-        })),
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
             title: Some("悬浮窗显示设置".into()),
             appears_transparent: false,
