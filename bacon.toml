@@ -1,0 +1,18 @@
+default_job = "run"
+
+[jobs.run]
+command = ["cargo", "run"]
+need_stdout = true
+allow_warnings = true
+
+[jobs.check]
+command = ["cargo", "check", "--workspace", "--all-targets"]
+allow_warnings = true
+
+[jobs.clippy]
+command = ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]
+allow_warnings = true
+
+[jobs.test]
+command = ["cargo", "test", "--workspace"]
+allow_warnings = true

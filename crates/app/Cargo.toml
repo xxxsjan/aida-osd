@@ -20,3 +20,8 @@ gpui_platform.workspace = true
 crossbeam-channel.workspace = true
 raw-window-handle.workspace = true
 anyhow = "1"
+notify = "9.0.0"
+notify-debouncer-mini = "0.8.0"
+
+[build-dependencies]
+winres = "0.1"

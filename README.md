@@ -26,15 +26,16 @@ crates/
 native/       C++/CLI 温度桥接源码与构建脚本
 ```
 
-采集代码保持原有实现：网速使用 `GetIfTable` 差分，CPU 使用 PDH 并降级到 `GetSystemTimes`，内存使用 `GlobalMemoryStatusEx`，GPU 使用 PDH GPU Engine 计数器，温度经 C++/CLI 桥接读取 LibreHardwareMonitor。
+采集代码保持原有实现：网速使用 `GetIfTable` 差分，CPU 使用 PDH 并降级到 `GetSystemTimes`，内存使用 `GlobalMemoryStatusEx`，硬件传感器经 C++/CLI 桥接读取 LibreHardwareMonitor，CPU 核心电压读取 AIDA64 共享内存。
 
 ## 功能
 
 - 悬浮窗：无边框、半透明、置顶、可拖动的单行横条，按网速 / CPU / 内存 / GPU / 主板横向排列；数值随负载或温度变色，宽度随勾选项自动调整
-- CPU 页可选：温度、占用率、热功耗、风扇转速、频率、性能核频率、能效核频率、VID 电压；VID 电压读取 CPU 的 `CPU Core` 请求值，主板未校准的 Vcore 不再显示；P/E 核频率来自 LibreHardwareMonitor 每核时钟，功耗/风扇/VID/P/E 频率通常需要管理员权限，缺失时显示 `--`
-- GPU 页可选：温度、核心热点温度、占用率（D3D/Total，如 23%/28%）、核心/显存频率、热功耗、风扇转速、显存占用百分比、显存占用量、显存温度；显存温度取决于显卡是否暴露传感器，缺失时显示 `--`
+- CPU 页可选：温度、占用率、热功耗、风扇转速、频率、性能核频率、能效核频率、核心电压；核心电压读取 AIDA64 共享内存中标签为 `CPU Core` 的值，不使用 `CPU VID`；P/E 核频率来自 LibreHardwareMonitor 每核时钟，功耗/风扇/P/E 频率通常需要管理员权限，AIDA64 共享数据缺失时电压显示 `--`
+- GPU 页可选：温度、核心热点温度、核心/显存频率、热功耗、风扇转速、显存占用百分比、显存占用量、显存温度；显存温度取决于显卡是否暴露传感器，缺失时显示 `--`
 - 内存页可选：占用率、温度；内存温度来自主板 DIMM 传感器，通常需要管理员权限，主板未暴露时显示 `--`
-- 配置窗口：独立原生窗口，勾选要显示的数据项，应用后保存到本地
+- AIDA64 扩展传感器：CPU / GPU / 内存 / 主板页会列出 AIDA64 共享内存中的温度、风扇、占用、电压、电流和功耗项（磁盘相关项已排除），按标签自动归组；新发现的项默认不显示，勾选后才加入横条并自动扩宽
+- 配置窗口：独立原生窗口，勾选要显示的数据项，应用后保存到本地；直接编辑 `%APPDATA%\xn-monitor\config.json` 会自动热加载，无需重启
 - 系统托盘：左键点击或右键菜单“设置”重新打开配置窗口；右键“退出”关闭程序
 - 首次运行（无配置文件）自动弹出配置窗口；此后直接显示悬浮窗。右键悬浮窗可重新打开配置。
 
@@ -50,6 +51,9 @@ start.bat
 
 :: 开发监听：crates/ 与 Cargo.toml 变化后自动重建并重启
 start.bat dev
+
+:: 交互式监听（需 cargo install bacon；b 构建 / r 运行 / c clippy）
+bacon
 
 :: 直接使用 Cargo
 cargo run -p xn-monitor

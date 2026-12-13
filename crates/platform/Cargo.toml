@@ -9,3 +9,4 @@ tray-icon.workspace = true
 muda.workspace = true
 windows.workspace = true
 raw-window-handle.workspace = true
+png.workspace = true

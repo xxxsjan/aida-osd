@@ -6,7 +6,7 @@ use gpui::{
     App, Context, Entity, IntoElement, MouseButton, ParentElement, Render, Rgba, Styled, Task,
     Window, WindowControlArea, div, prelude::*, px, size,
 };
-use xn_model::{DisplayConfig, SystemSnapshot};
+use xn_model::{AidaSensor, DisplayConfig, SystemSnapshot};
 
 use crate::format::{
     format_fan, format_frequency_mhz, format_mhz, format_percent, format_power, format_speed_short,
@@ -19,12 +19,13 @@ pub type OpenConfig = Arc<dyn Fn(&mut App) + Send + Sync>;
 const POLL_INTERVAL: Duration = Duration::from_millis(120);
 const BAR_HEIGHT: f32 = 44.0;
 const GROUP_GAP: f32 = 12.0;
-const CHROME_WIDTH: f32 = 60.0;
+const CHROME_WIDTH: f32 = 24.0;
 
 pub struct MonitorView {
     rx: Receiver<SystemSnapshot>,
     snapshot: Option<SystemSnapshot>,
     config: Entity<DisplayConfig>,
+    sensors: Entity<Vec<AidaSensor>>,
     open_config: OpenConfig,
     last_width: f32,
     _poll_task: Task<()>,
@@ -34,6 +35,7 @@ impl MonitorView {
     pub fn new(
         rx: Receiver<SystemSnapshot>,
         config: Entity<DisplayConfig>,
+        sensors: Entity<Vec<AidaSensor>>,
         open_config: OpenConfig,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -46,6 +48,10 @@ impl MonitorView {
                     .update(cx, |this, cx| {
                         let mut changed = false;
                         while let Ok(snapshot) = this.rx.try_recv() {
+                            this.sensors.update(cx, |sensors, cx| {
+                                *sensors = snapshot.hardware.aida_sensors.clone();
+                                cx.notify();
+                            });
                             this.snapshot = Some(snapshot);
                             changed = true;
                         }
@@ -64,6 +70,7 @@ impl MonitorView {
             rx,
             snapshot: None,
             config,
+            sensors,
             open_config,
             last_width: 0.0,
             _poll_task: poll_task,
@@ -74,7 +81,8 @@ impl MonitorView {
 impl Render for MonitorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let config = self.config.read(cx).clone();
-        let width = bar_width(&config);
+        let sensors = self.sensors.read(cx).clone();
+        let width = bar_width(&config, &sensors);
         if (self.last_width - width).abs() > 0.5 {
             self.last_width = width;
             window.resize(size(px(width), px(BAR_HEIGHT)));
@@ -113,7 +121,8 @@ impl Render for MonitorView {
                 || config.show_cpu_e_frequency
                 || config.show_cpu_power
                 || config.show_cpu_fan
-                || config.show_cpu_vid_voltage
+                || config.show_cpu_core_voltage
+                || has_selected_aida(&config, &snapshot.hardware.aida_sensors, "CPU")
             {
                 let mut cpu = div().flex().items_center().gap_2();
                 if config.show_cpu {
@@ -164,16 +173,23 @@ impl Render for MonitorView {
                         option_color(snapshot.hardware.cpu_fan_rpm, theme::cpu()),
                     ));
                 }
-                if config.show_cpu_vid_voltage {
+                if config.show_cpu_core_voltage {
                     cpu = cpu.child(metric_value(
-                        format_voltage(snapshot.hardware.cpu_vid_voltage_volts),
-                        option_color(snapshot.hardware.cpu_vid_voltage_volts, theme::text()),
+                        format_voltage(snapshot.hardware.cpu_core_voltage_volts),
+                        option_color(snapshot.hardware.cpu_core_voltage_volts, theme::text()),
                     ));
                 }
-                metrics = metrics.child(metric_group("CPU", cpu, cpu_width(&config)));
+                for sensor in selected_aida(&config, &snapshot.hardware.aida_sensors, "CPU") {
+                    cpu = cpu.child(metric_value(aida_value(sensor), theme::cpu()));
+                }
+                let aida_width = aida_width(&config, &snapshot.hardware.aida_sensors, "CPU");
+                metrics = metrics.child(metric_group("CPU", cpu, cpu_width(&config) + aida_width));
             }
 
-            if config.show_memory || config.show_memory_temp {
+            if config.show_memory
+                || config.show_memory_temp
+                || has_selected_aida(&config, &snapshot.hardware.aida_sensors, "内存")
+            {
                 let mut memory = div().flex().items_center().gap_2();
                 if config.show_memory {
                     memory = memory.child(metric_value(
@@ -187,11 +203,18 @@ impl Render for MonitorView {
                         temp_color(snapshot.memory.temperature, theme::memory()),
                     ));
                 }
-                metrics = metrics.child(metric_group("内存", memory, memory_width(&config)));
+                for sensor in selected_aida(&config, &snapshot.hardware.aida_sensors, "内存") {
+                    memory = memory.child(metric_value(aida_value(sensor), theme::memory()));
+                }
+                let aida_width = aida_width(&config, &snapshot.hardware.aida_sensors, "内存");
+                metrics = metrics.child(metric_group(
+                    "内存",
+                    memory,
+                    memory_width(&config) + aida_width,
+                ));
             }
 
-            if config.show_gpu_usage
-                || config.show_gpu_temp
+            if config.show_gpu_temp
                 || config.show_gpu_hotspot_temp
                 || config.show_gpu_frequency
                 || config.show_gpu_power
@@ -200,24 +223,9 @@ impl Render for MonitorView {
                 || config.show_gpu_vram_used
                 || config.show_gpu_vram_temp
                 || config.show_gpu_vram_frequency
+                || has_selected_aida(&config, &snapshot.hardware.aida_sensors, "GPU")
             {
                 let mut gpu = div().flex().items_center().gap_2();
-                if config.show_gpu_usage {
-                    let d3d = snapshot.gpu.d3d_usage_percent;
-                    let total = snapshot.gpu.usage_percent;
-                    let (text, color) = match (d3d, total) {
-                        (Some(d3d), Some(total)) => (
-                            format!("{d3d:.0}%/{total:.0}%"),
-                            load_color(total, theme::gpu()),
-                        ),
-                        (None, Some(total)) => {
-                            (format!("{total:.0}%"), load_color(total, theme::gpu()))
-                        }
-                        (Some(d3d), None) => (format!("{d3d:.0}%"), theme::gpu()),
-                        (None, None) => ("--".into(), theme::dim()),
-                    };
-                    gpu = gpu.child(metric_value(text, color));
-                }
                 if config.show_gpu_temp {
                     gpu = gpu.child(metric_value(
                         format_temperature(snapshot.gpu.temperature),
@@ -280,21 +288,35 @@ impl Render for MonitorView {
                         option_color(snapshot.gpu.memory_frequency_mhz, theme::gpu()),
                     ));
                 }
-                metrics = metrics.child(metric_group("GPU", gpu, gpu_width(&config)));
+                for sensor in selected_aida(&config, &snapshot.hardware.aida_sensors, "GPU") {
+                    gpu = gpu.child(metric_value(aida_value(sensor), theme::gpu()));
+                }
+                let aida_width = aida_width(&config, &snapshot.hardware.aida_sensors, "GPU");
+                metrics = metrics.child(metric_group("GPU", gpu, gpu_width(&config) + aida_width));
             }
 
-            if config.show_board_temp {
-                metrics = metrics.child(metric_group(
-                    "主板",
-                    metric_value(
+            if config.show_board_temp
+                || has_selected_aida(&config, &snapshot.hardware.aida_sensors, "主板")
+            {
+                let mut board = div().flex().items_center().gap_2();
+                if config.show_board_temp {
+                    board = board.child(metric_value(
                         format_temperature(snapshot.hardware.motherboard_temperature),
                         temp_color(snapshot.hardware.motherboard_temperature, theme::text()),
-                    ),
-                    76.0,
+                    ));
+                }
+                for sensor in selected_aida(&config, &snapshot.hardware.aida_sensors, "主板") {
+                    board = board.child(metric_value(aida_value(sensor), theme::text()));
+                }
+                metrics = metrics.child(metric_group(
+                    "主板",
+                    board,
+                    (if config.show_board_temp { 76.0 } else { 34.0 })
+                        + aida_width(&config, &snapshot.hardware.aida_sensors, "主板"),
                 ));
             }
 
-            if !has_visible_metric(&config) {
+            if !has_visible_metric(&config, &sensors) {
                 metrics = metrics.child(
                     div()
                         .text_xs()
@@ -311,7 +333,6 @@ impl Render for MonitorView {
             .size_full()
             .flex()
             .items_center()
-            .gap_3()
             .px_2()
             .bg(theme::window().alpha(0.9))
             .rounded_md()
@@ -324,16 +345,6 @@ impl Render for MonitorView {
                 }),
             )
             .window_control_area(WindowControlArea::Drag)
-            .child(
-                div()
-                    .id("monitor-drag-area")
-                    .w(px(24.0))
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(div().text_xs().text_color(theme::dim()).child("≡")),
-            )
             .child(metrics)
     }
 }
@@ -397,7 +408,7 @@ fn cpu_width(config: &DisplayConfig) -> f32 {
         width += 70.0;
         items += 1;
     }
-    if config.show_cpu_vid_voltage {
+    if config.show_cpu_core_voltage {
         width += 52.0;
         items += 1;
     }
@@ -429,10 +440,6 @@ fn gpu_width(config: &DisplayConfig) -> f32 {
     let mut width = 34.0;
     let mut items = 0;
 
-    if config.show_gpu_usage {
-        width += 76.0;
-        items += 1;
-    }
     if config.show_gpu_temp {
         width += 42.0;
         items += 1;
@@ -476,7 +483,46 @@ fn gpu_width(config: &DisplayConfig) -> f32 {
     width
 }
 
-fn has_visible_metric(config: &DisplayConfig) -> bool {
+fn selected_aida<'a>(
+    config: &'a DisplayConfig,
+    sensors: &'a [AidaSensor],
+    group: &str,
+) -> impl Iterator<Item = &'a AidaSensor> {
+    sensors.iter().filter(move |sensor| {
+        sensor.group == group && config.aida_sensor_ids.iter().any(|id| id == &sensor.id)
+    })
+}
+
+fn has_selected_aida(config: &DisplayConfig, sensors: &[AidaSensor], group: &str) -> bool {
+    selected_aida(config, sensors, group).next().is_some()
+}
+
+fn aida_value(sensor: &AidaSensor) -> String {
+    let value = match sensor.kind.as_str() {
+        "temp" => format!("{:.0}°C", sensor.value),
+        "fan" => format!("{:.0}RPM", sensor.value),
+        "duty" => format!("{:.0}%", sensor.value),
+        "volt" => format!("{:.3}V", sensor.value),
+        "curr" => format!("{:.2}A", sensor.value),
+        "pwr" => format!("{:.0}W", sensor.value),
+        _ => format!("{:.1}", sensor.value),
+    };
+    format!("{} {value}", sensor.label)
+}
+
+fn aida_width(config: &DisplayConfig, sensors: &[AidaSensor], group: &str) -> f32 {
+    selected_aida(config, sensors, group)
+        .map(|sensor| text_width(&aida_value(sensor)) + 8.0)
+        .sum()
+}
+
+fn text_width(text: &str) -> f32 {
+    text.chars()
+        .map(|ch| if (ch as u32) >= 0x2E80 { 12.0 } else { 7.0 })
+        .sum()
+}
+
+fn has_visible_metric(config: &DisplayConfig, sensors: &[AidaSensor]) -> bool {
     config.show_download
         || config.show_upload
         || config.show_cpu
@@ -486,10 +532,9 @@ fn has_visible_metric(config: &DisplayConfig) -> bool {
         || config.show_cpu_e_frequency
         || config.show_cpu_power
         || config.show_cpu_fan
-        || config.show_cpu_vid_voltage
+        || config.show_cpu_core_voltage
         || config.show_memory
         || config.show_memory_temp
-        || config.show_gpu_usage
         || config.show_gpu_temp
         || config.show_gpu_hotspot_temp
         || config.show_gpu_frequency
@@ -500,6 +545,9 @@ fn has_visible_metric(config: &DisplayConfig) -> bool {
         || config.show_gpu_vram_temp
         || config.show_gpu_vram_frequency
         || config.show_board_temp
+        || ["CPU", "GPU", "内存", "主板"]
+            .iter()
+            .any(|group| has_selected_aida(config, sensors, group))
 }
 
 fn labeled_temperature(label: &str, value: Option<f32>) -> String {
@@ -508,7 +556,11 @@ fn labeled_temperature(label: &str, value: Option<f32>) -> String {
         .unwrap_or_else(|| "--".into())
 }
 
-fn bar_width(config: &DisplayConfig) -> f32 {
+fn bar_width(config: &DisplayConfig, sensors: &[AidaSensor]) -> f32 {
+    let cpu_aida = aida_width(config, sensors, "CPU");
+    let memory_aida = aida_width(config, sensors, "内存");
+    let gpu_aida = aida_width(config, sensors, "GPU");
+    let board_aida = aida_width(config, sensors, "主板");
     let mut content = 0.0;
     let mut groups = 0;
 
@@ -523,17 +575,17 @@ fn bar_width(config: &DisplayConfig) -> f32 {
         || config.show_cpu_e_frequency
         || config.show_cpu_power
         || config.show_cpu_fan
-        || config.show_cpu_vid_voltage
+        || config.show_cpu_core_voltage
+        || cpu_aida > 0.0
     {
-        content += cpu_width(config);
+        content += cpu_width(config) + cpu_aida;
         groups += 1;
     }
-    if config.show_memory || config.show_memory_temp {
-        content += memory_width(config);
+    if config.show_memory || config.show_memory_temp || memory_aida > 0.0 {
+        content += memory_width(config) + memory_aida;
         groups += 1;
     }
-    if config.show_gpu_usage
-        || config.show_gpu_temp
+    if config.show_gpu_temp
         || config.show_gpu_hotspot_temp
         || config.show_gpu_frequency
         || config.show_gpu_power
@@ -542,12 +594,13 @@ fn bar_width(config: &DisplayConfig) -> f32 {
         || config.show_gpu_vram_used
         || config.show_gpu_vram_temp
         || config.show_gpu_vram_frequency
+        || gpu_aida > 0.0
     {
-        content += gpu_width(config);
+        content += gpu_width(config) + gpu_aida;
         groups += 1;
     }
-    if config.show_board_temp {
-        content += 76.0;
+    if config.show_board_temp || board_aida > 0.0 {
+        content += (if config.show_board_temp { 76.0 } else { 34.0 }) + board_aida;
         groups += 1;
     }
 

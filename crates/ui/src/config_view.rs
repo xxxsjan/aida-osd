@@ -2,7 +2,7 @@ use gpui::{
     App, ClickEvent, Context, Entity, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
 };
-use xn_model::DisplayConfig;
+use xn_model::{AidaSensor, DisplayConfig};
 
 use crate::theme;
 
@@ -12,19 +12,38 @@ enum ConfigTab {
     Cpu,
     Gpu,
     Memory,
+    Board,
 }
 
 pub struct ConfigView {
     config: Entity<DisplayConfig>,
+    sensors: Entity<Vec<AidaSensor>>,
     draft: DisplayConfig,
+    synced: DisplayConfig,
     tab: ConfigTab,
 }
 
 impl ConfigView {
-    pub fn new(config: Entity<DisplayConfig>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        config: Entity<DisplayConfig>,
+        sensors: Entity<Vec<AidaSensor>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let draft = config.read(cx).clone();
+        cx.observe(&sensors, |_, _, cx| cx.notify()).detach();
+        cx.observe(&config, |this, config, cx| {
+            let current = config.read(cx).clone();
+            if this.draft == this.synced {
+                this.draft = current.clone();
+            }
+            this.synced = current;
+            cx.notify();
+        })
+        .detach();
         Self {
             config,
+            sensors,
+            synced: draft.clone(),
             draft,
             tab: ConfigTab::General,
         }
@@ -154,6 +173,82 @@ impl ConfigView {
             )
     }
 
+    fn sensor_row(
+        cx: &mut Context<Self>,
+        sensor: AidaSensor,
+        checked: bool,
+    ) -> impl IntoElement + use<> {
+        let id = sensor.id.clone();
+        let label = sensor.label;
+        let element_id = format!("aida-{id}");
+        div()
+            .id(element_id)
+            .h(px(34.0))
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_1()
+            .rounded_md()
+            .hover(|style| style.bg(theme::card()))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(index) = this
+                    .draft
+                    .aida_sensor_ids
+                    .iter()
+                    .position(|saved| saved == &id)
+                {
+                    this.draft.aida_sensor_ids.remove(index);
+                } else {
+                    this.draft.aida_sensor_ids.push(id.clone());
+                }
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .w(px(18.0))
+                    .h(px(18.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .border_1()
+                    .border_color(if checked {
+                        theme::accent()
+                    } else {
+                        theme::border()
+                    })
+                    .bg(if checked {
+                        theme::accent()
+                    } else {
+                        theme::window()
+                    })
+                    .rounded_sm()
+                    .child(if checked {
+                        div().w(px(8.0)).h(px(8.0)).bg(theme::text()).rounded_sm()
+                    } else {
+                        div()
+                    }),
+            )
+            .child(div().text_sm().text_color(theme::text()).child(label))
+    }
+
+    fn sensor_rows(
+        cx: &mut Context<Self>,
+        sensors: &[AidaSensor],
+        group: &'static str,
+        selected: &[String],
+    ) -> impl IntoElement {
+        let matching = sensors
+            .iter()
+            .filter(|sensor| sensor.group == group)
+            .cloned()
+            .collect::<Vec<_>>();
+        let rows = matching.into_iter().map(|sensor| {
+            let checked = selected.iter().any(|id| id == &sensor.id);
+            Self::sensor_row(cx, sensor, checked)
+        });
+        div().flex().flex_col().gap_1().w_full().children(rows)
+    }
+
     fn two_columns<L: IntoElement, R: IntoElement>(
         left: L,
         right: R,
@@ -171,6 +266,7 @@ impl ConfigView {
 impl Render for ConfigView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let draft = &self.draft;
+        let sensors = self.sensors.read(cx).clone();
 
         let content = match self.tab {
             ConfigTab::General => div()
@@ -251,10 +347,10 @@ impl Render for ConfigView {
                     ),
                     Self::toggle_row(
                         cx,
-                        "toggle-cpu-vid-voltage",
-                        "VID 电压（V）",
-                        draft.show_cpu_vid_voltage,
-                        |draft| draft.show_cpu_vid_voltage = !draft.show_cpu_vid_voltage,
+                        "toggle-cpu-core-voltage",
+                        "核心电压（V）",
+                        draft.show_cpu_core_voltage,
+                        |draft| draft.show_cpu_core_voltage = !draft.show_cpu_core_voltage,
                     ),
                 ))
                 .child(Self::two_columns(
@@ -272,6 +368,12 @@ impl Render for ConfigView {
                         draft.show_cpu_e_frequency,
                         |draft| draft.show_cpu_e_frequency = !draft.show_cpu_e_frequency,
                     ),
+                ))
+                .child(Self::sensor_rows(
+                    cx,
+                    &sensors,
+                    "CPU",
+                    &draft.aida_sensor_ids,
                 )),
             ConfigTab::Gpu => div()
                 .flex()
@@ -295,21 +397,12 @@ impl Render for ConfigView {
                         |draft| draft.show_gpu_hotspot_temp = !draft.show_gpu_hotspot_temp,
                     ),
                 ))
-                .child(Self::two_columns(
-                    Self::toggle_row(
-                        cx,
-                        "toggle-gpu-usage",
-                        "占用率（D3D/Total）",
-                        draft.show_gpu_usage,
-                        |draft| draft.show_gpu_usage = !draft.show_gpu_usage,
-                    ),
-                    Self::toggle_row(
-                        cx,
-                        "toggle-gpu-frequency",
-                        "频率（MHz）",
-                        draft.show_gpu_frequency,
-                        |draft| draft.show_gpu_frequency = !draft.show_gpu_frequency,
-                    ),
+                .child(Self::toggle_row(
+                    cx,
+                    "toggle-gpu-frequency",
+                    "频率（MHz）",
+                    draft.show_gpu_frequency,
+                    |draft| draft.show_gpu_frequency = !draft.show_gpu_frequency,
                 ))
                 .child(Self::two_columns(
                     Self::toggle_row(
@@ -358,6 +451,12 @@ impl Render for ConfigView {
                         draft.show_gpu_vram_frequency,
                         |draft| draft.show_gpu_vram_frequency = !draft.show_gpu_vram_frequency,
                     ),
+                ))
+                .child(Self::sensor_rows(
+                    cx,
+                    &sensors,
+                    "GPU",
+                    &draft.aida_sensor_ids,
                 )),
             ConfigTab::Memory => div()
                 .flex()
@@ -379,6 +478,23 @@ impl Render for ConfigView {
                         draft.show_memory_temp,
                         |draft| draft.show_memory_temp = !draft.show_memory_temp,
                     ),
+                ))
+                .child(Self::sensor_rows(
+                    cx,
+                    &sensors,
+                    "内存",
+                    &draft.aida_sensor_ids,
+                )),
+            ConfigTab::Board => div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .w_full()
+                .child(Self::sensor_rows(
+                    cx,
+                    &sensors,
+                    "主板",
+                    &draft.aida_sensor_ids,
                 )),
         };
 
@@ -429,9 +545,24 @@ impl Render for ConfigView {
                         "内存",
                         self.tab == ConfigTab::Memory,
                         ConfigTab::Memory,
+                    ))
+                    .child(Self::tab_button(
+                        cx,
+                        "tab-board",
+                        "主板",
+                        self.tab == ConfigTab::Board,
+                        ConfigTab::Board,
                     )),
             )
-            .child(div().flex_1().pt_1().child(content))
+            .child(
+                div()
+                    .id("config-scroll")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .pt_1()
+                    .overflow_y_scroll()
+                    .child(content),
+            )
             .child(
                 div()
                     .flex()
@@ -445,10 +576,11 @@ impl Render for ConfigView {
                         |this, _, cx| {
                             let next = this.draft.clone();
                             this.config.update(cx, |config, cx| {
-                                *config = next;
+                                *config = next.clone();
                                 config.save();
                                 cx.notify();
                             });
+                            this.synced = next;
                         },
                     ))
                     .child(Self::button(

@@ -1,18 +1,21 @@
 #![cfg_attr(feature = "no-console", windows_subsystem = "windows")]
 
+use std::ffi::OsStr;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use crossbeam_channel::bounded;
+use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
 use gpui::{
     AnyWindowHandle, App, AppContext, Bounds, Entity, TaskExt, TitlebarOptions,
     WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, point, px, size,
 };
 use gpui_platform::application;
+use notify_debouncer_mini::notify::RecursiveMode;
+use notify_debouncer_mini::{DebounceEventResult, DebouncedEventBatch, new_debouncer};
 use raw_window_handle::HasWindowHandle as _;
 use xn_core::{AdapterSelection, Collector};
-use xn_model::{DisplayConfig, SystemSnapshot};
+use xn_model::{AidaSensor, DisplayConfig, SystemSnapshot};
 use xn_platform::{TrayAction, set_topmost, suppress_frame_paint, tray};
 use xn_ui::{ConfigView, MonitorView, OpenConfig};
 
@@ -27,17 +30,31 @@ fn main() {
 
         let first_run = !DisplayConfig::path().exists();
         let config = cx.new(|_| DisplayConfig::load());
+        let sensors = cx.new(|_| Vec::<AidaSensor>::new());
         let windows = cx.new(|_| WindowRegistry::default());
-        let open_config = make_open_config(config.clone(), windows);
+        let open_config = make_open_config(config.clone(), sensors.clone(), windows);
+
+        let (reload_tx, reload_rx) = unbounded::<()>();
+        spawn_config_watcher(reload_tx);
+        spawn_config_reload(config.clone(), reload_rx, cx);
 
         let (tx, rx) = bounded::<SystemSnapshot>(2);
         thread::spawn(move || sampling_loop(tx));
 
         let opening = cx.open_window(monitor_options(), {
             let config = config.clone();
+            let sensors = sensors.clone();
             let open_config = open_config.clone();
             move |_, cx| {
-                cx.new(|cx| MonitorView::new(rx.clone(), config.clone(), open_config.clone(), cx))
+                cx.new(|cx| {
+                    MonitorView::new(
+                        rx.clone(),
+                        config.clone(),
+                        sensors.clone(),
+                        open_config.clone(),
+                        cx,
+                    )
+                })
             }
         });
         cx.spawn(async move |cx| {
@@ -85,7 +102,78 @@ fn sampling_loop(tx: crossbeam_channel::Sender<SystemSnapshot>) {
     }
 }
 
-fn make_open_config(config: Entity<DisplayConfig>, windows: Entity<WindowRegistry>) -> OpenConfig {
+fn spawn_config_watcher(tx: Sender<()>) {
+    thread::spawn(move || {
+        let Some(dir) = DisplayConfig::path()
+            .parent()
+            .map(|parent| parent.to_path_buf())
+        else {
+            return;
+        };
+        let mut debouncer = match new_debouncer(
+            Duration::from_millis(300),
+            move |result: DebounceEventResult| {
+                let touched = match result {
+                    Ok(DebouncedEventBatch::Events(events)) => events
+                        .iter()
+                        .any(|event| event.path.file_name() == Some(OsStr::new("config.json"))),
+                    Ok(DebouncedEventBatch::Rescan) => true,
+                    Ok(_) => false,
+                    Err(_) => false,
+                };
+                if touched {
+                    let _ = tx.try_send(());
+                }
+            },
+        ) {
+            Ok(debouncer) => debouncer,
+            Err(_) => return,
+        };
+        if debouncer
+            .watcher()
+            .watch(&dir, RecursiveMode::NonRecursive)
+            .is_err()
+        {
+            return;
+        }
+        loop {
+            thread::park();
+        }
+    });
+}
+
+fn spawn_config_reload(config: Entity<DisplayConfig>, reload_rx: Receiver<()>, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(250))
+                .await;
+            let mut dirty = false;
+            while reload_rx.try_recv().is_ok() {
+                dirty = true;
+            }
+            if !dirty {
+                continue;
+            }
+            cx.update(|cx| {
+                let next = DisplayConfig::load();
+                config.update(cx, |config, cx| {
+                    if *config != next {
+                        *config = next;
+                        cx.notify();
+                    }
+                });
+            });
+        }
+    })
+    .detach();
+}
+
+fn make_open_config(
+    config: Entity<DisplayConfig>,
+    sensors: Entity<Vec<AidaSensor>>,
+    windows: Entity<WindowRegistry>,
+) -> OpenConfig {
     Arc::new(move |cx: &mut App| {
         if let Some(handle) = windows.read(cx).config {
             let activated = handle
@@ -99,8 +187,9 @@ fn make_open_config(config: Entity<DisplayConfig>, windows: Entity<WindowRegistr
         }
 
         let view_config = config.clone();
+        let view_sensors = sensors.clone();
         let opening = cx.open_window(config_options(), move |_, cx| {
-            cx.new(|cx| ConfigView::new(view_config.clone(), cx))
+            cx.new(|cx| ConfigView::new(view_config.clone(), view_sensors.clone(), cx))
         });
         let registry = windows.clone();
         cx.spawn(async move |cx| {

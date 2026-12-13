@@ -38,8 +38,6 @@ pub struct MemorySnapshot {
 #[derive(Debug, Clone, Default)]
 pub struct GpuSnapshot {
     pub name: Option<String>,
-    pub usage_percent: Option<f32>,
-    pub d3d_usage_percent: Option<f32>,
     pub temperature: Option<f32>,
     pub hotspot_temperature: Option<f32>,
     pub core_frequency_mhz: Option<f32>,
@@ -51,13 +49,23 @@ pub struct GpuSnapshot {
     pub vram_temperature: Option<f32>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct AidaSensor {
+    pub id: String,
+    pub label: String,
+    pub kind: String,
+    pub group: String,
+    pub value: f32,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct HardwareSnapshot {
+    pub aida_sensors: Vec<AidaSensor>,
     pub cpu_temperature: Option<f32>,
     pub gpu_temperature: Option<f32>,
     pub motherboard_temperature: Option<f32>,
     pub cpu_power_watts: Option<f32>,
-    pub cpu_vid_voltage_volts: Option<f32>,
+    pub cpu_core_voltage_volts: Option<f32>,
     pub cpu_fan_rpm: Option<f32>,
     pub gpu_name: Option<String>,
     pub gpu_hotspot_temperature: Option<f32>,

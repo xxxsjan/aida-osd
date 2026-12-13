@@ -1,13 +1,12 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DisplayConfig {
     pub show_download: bool,
     pub show_upload: bool,
     pub show_cpu: bool,
     pub show_memory: bool,
-    pub show_gpu_usage: bool,
     pub show_cpu_temp: bool,
     pub show_gpu_temp: bool,
     pub show_board_temp: bool,
@@ -18,7 +17,7 @@ pub struct DisplayConfig {
     #[serde(default)]
     pub show_cpu_fan: bool,
     #[serde(default = "default_true")]
-    pub show_cpu_vid_voltage: bool,
+    pub show_cpu_core_voltage: bool,
     #[serde(default)]
     pub show_cpu_p_frequency: bool,
     #[serde(default)]
@@ -41,6 +40,8 @@ pub struct DisplayConfig {
     pub show_gpu_vram_frequency: bool,
     #[serde(default)]
     pub show_memory_temp: bool,
+    #[serde(default)]
+    pub aida_sensor_ids: Vec<String>,
 }
 
 impl Default for DisplayConfig {
@@ -50,14 +51,13 @@ impl Default for DisplayConfig {
             show_upload: true,
             show_cpu: true,
             show_memory: true,
-            show_gpu_usage: true,
             show_cpu_temp: true,
             show_gpu_temp: true,
             show_board_temp: false,
             show_cpu_frequency: false,
             show_cpu_power: false,
             show_cpu_fan: false,
-            show_cpu_vid_voltage: true,
+            show_cpu_core_voltage: true,
             show_cpu_p_frequency: false,
             show_cpu_e_frequency: false,
             show_gpu_hotspot_temp: false,
@@ -69,6 +69,7 @@ impl Default for DisplayConfig {
             show_gpu_vram_temp: false,
             show_gpu_vram_frequency: false,
             show_memory_temp: false,
+            aida_sensor_ids: Vec::new(),
         }
     }
 }

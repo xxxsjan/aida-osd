@@ -1,5 +1,183 @@
 use crate::error::{CollectorError, Result};
-use xn_model::HardwareSnapshot;
+use std::ffi::CStr;
+use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::System::Memory::{
+    FILE_MAP_READ, MapViewOfFile, OpenFileMappingW, UnmapViewOfFile,
+};
+use windows::core::w;
+use xn_model::{AidaSensor, HardwareSnapshot};
+
+fn aida64_sensor_values() -> Vec<AidaSensor> {
+    unsafe {
+        let Some(mapping) =
+            OpenFileMappingW(FILE_MAP_READ.0, false, w!("AIDA64_SensorValues")).ok()
+        else {
+            return Vec::new();
+        };
+        let view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+        let _ = CloseHandle(mapping);
+        if view.Value.is_null() {
+            return Vec::new();
+        }
+        let data = CStr::from_ptr(view.Value.cast())
+            .to_string_lossy()
+            .into_owned();
+        let _ = UnmapViewOfFile(view);
+        parse_aida64_sensors(&data)
+    }
+}
+
+fn parse_aida64_sensors(data: &str) -> Vec<AidaSensor> {
+    let mut sensors = Vec::new();
+    for kind in ["temp", "fan", "duty", "volt", "curr", "pwr"] {
+        let open = format!("<{kind}>");
+        let close = format!("</{kind}>");
+        for entry in data.split(&open).skip(1) {
+            let Some((entry, _)) = entry.split_once(&close) else {
+                continue;
+            };
+            let Some(id) = xml_field(entry, "id") else {
+                continue;
+            };
+            let Some(label) = xml_field(entry, "label") else {
+                continue;
+            };
+            let Some(value) = xml_field(entry, "value").and_then(|value| value.parse::<f32>().ok())
+            else {
+                continue;
+            };
+            if !value.is_finite() || id.is_empty() || label.is_empty() || is_disk_sensor(&label) {
+                continue;
+            }
+            let group = aida_sensor_group(&label);
+            sensors.push(AidaSensor {
+                id: format!("{kind}:{id}"),
+                label,
+                kind: kind.to_string(),
+                group,
+                value,
+            });
+        }
+    }
+    sensors
+}
+
+fn xml_field(entry: &str, name: &str) -> Option<String> {
+    entry
+        .split_once(&format!("<{name}>"))
+        .and_then(|(_, value)| value.split_once(&format!("</{name}>")))
+        .map(|(value, _)| value.trim().to_string())
+}
+
+fn is_disk_sensor(label: &str) -> bool {
+    let label = label.to_ascii_lowercase();
+    ["ssd", "hdd", "nvme", "sata", "disk", "drive"]
+        .iter()
+        .any(|token| label.contains(token))
+}
+
+fn aida_sensor_group(label: &str) -> String {
+    let label = label.to_ascii_lowercase();
+    if ["gpu", "graphics", "pcie", "8-pin"]
+        .iter()
+        .any(|token| label.contains(token))
+    {
+        "GPU".into()
+    } else if ["cpu", "core", "package", "ia cores", "gt cores"]
+        .iter()
+        .any(|token| label.contains(token))
+    {
+        "CPU".into()
+    } else if ["dimm", "memory", "dram"]
+        .iter()
+        .any(|token| label.contains(token))
+    {
+        "内存".into()
+    } else {
+        "主板".into()
+    }
+}
+
+fn parse_aida64_cpu_core_voltage(sensors: &[AidaSensor]) -> Option<f32> {
+    sensors
+        .iter()
+        .find(|sensor| sensor.kind == "volt" && sensor.label == "CPU Core")
+        .map(|sensor| sensor.value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_aida64_cpu_core_voltage, parse_aida64_sensors};
+
+    #[test]
+    fn selects_cpu_core_not_cpu_vid() {
+        let data = "<volt><id>vid</id><label>CPU VID</label><value>1.281</value></volt><volt><id>core</id><label>CPU Core</label><value>1.217</value></volt>";
+        assert_eq!(
+            parse_aida64_cpu_core_voltage(&parse_aida64_sensors(data)),
+            Some(1.217)
+        );
+    }
+
+    #[test]
+    fn returns_none_when_cpu_core_is_missing() {
+        let data = "<volt><id>vid</id><label>CPU VID</label><value>1.281</value></volt>";
+        assert_eq!(
+            parse_aida64_cpu_core_voltage(&parse_aida64_sensors(data)),
+            None
+        );
+    }
+
+    #[test]
+    fn parses_supported_categories_with_groups() {
+        let data = concat!(
+            "<temp><id>0</id><label>CPU Package</label><value>61.0</value></temp>",
+            "<fan><id>1</id><label>CPU Fan</label><value>980</value></fan>",
+            "<volt><id>2</id><label>GPU Core</label><value>1.050</value></volt>",
+            "<pwr><id>3</id><label>DIMM Power</label><value>4.5</value></pwr>",
+            "<curr><id>4</id><label>12V Rail</label><value>8.5</value></curr>",
+        );
+        let sensors = parse_aida64_sensors(data);
+        assert_eq!(sensors.len(), 5);
+        let group_of = |label: &str| {
+            sensors
+                .iter()
+                .find(|sensor| sensor.label == label)
+                .map(|sensor| sensor.group.as_str())
+        };
+        assert_eq!(group_of("CPU Package"), Some("CPU"));
+        assert_eq!(group_of("GPU Core"), Some("GPU"));
+        assert_eq!(group_of("DIMM Power"), Some("内存"));
+        assert_eq!(group_of("12V Rail"), Some("主板"));
+        assert!(sensors.iter().any(|sensor| sensor.id == "temp:0"));
+        assert!(
+            sensors
+                .iter()
+                .any(|sensor| sensor.kind == "fan" && sensor.value == 980.0)
+        );
+    }
+
+    #[test]
+    fn skips_incomplete_and_non_finite_entries() {
+        let data = concat!(
+            "<temp><label>CPU Package</label><value>61.0</value></temp>",
+            "<temp><id>1</id><value>61.0</value></temp>",
+            "<temp><id>2</id><label>CPU Core</label><value>NaN</value></temp>",
+        );
+        assert!(parse_aida64_sensors(data).is_empty());
+    }
+
+    #[test]
+    fn skips_disk_sensors() {
+        let data = concat!(
+            "<temp><id>0</id><label>NVMe SSD</label><value>41.0</value></temp>",
+            "<temp><id>1</id><label>HDD</label><value>33.0</value></temp>",
+            "<temp><id>2</id><label>CPU Package</label><value>61.0</value></temp>",
+        );
+        let sensors = parse_aida64_sensors(data);
+        assert_eq!(sensors.len(), 1);
+        assert_eq!(sensors[0].label, "CPU Package");
+    }
+}
 
 #[link(name = "ohm_bridge")]
 unsafe extern "C" {
@@ -11,7 +189,6 @@ unsafe extern "C" {
     fn ohm_gpu_temperature() -> f32;
     fn ohm_mainboard_temperature() -> f32;
     fn ohm_cpu_power() -> f32;
-    fn ohm_cpu_core_voltage() -> f32;
     fn ohm_cpu_core_clocks(buffer: *mut f32, capacity: i32) -> i32;
     fn ohm_cpu_fan_rpm() -> f32;
     fn ohm_gpu_name(buffer: *mut u16, capacity: i32) -> i32;
@@ -105,12 +282,16 @@ impl HardwareSource for LibreHardwareMonitorSource {
                     "LibreHardwareMonitor update failed".into(),
                 ));
             }
+            let mut aida_sensors = aida64_sensor_values();
+            let cpu_core_voltage = parse_aida64_cpu_core_voltage(&aida_sensors);
+            aida_sensors.retain(|sensor| !(sensor.kind == "volt" && sensor.label == "CPU Core"));
             Ok(HardwareSnapshot {
+                aida_sensors,
                 cpu_temperature: Self::valid(ohm_cpu_temperature()),
                 gpu_temperature: Self::valid(ohm_gpu_temperature()),
                 motherboard_temperature: Self::valid(ohm_mainboard_temperature()),
                 cpu_power_watts: Self::valid(ohm_cpu_power()),
-                cpu_vid_voltage_volts: Self::valid(ohm_cpu_core_voltage()),
+                cpu_core_voltage_volts: cpu_core_voltage,
                 cpu_core_clocks_mhz: Self::core_clocks(),
                 cpu_fan_rpm: Self::valid(ohm_cpu_fan_rpm()),
                 gpu_name: Self::gpu_name(),

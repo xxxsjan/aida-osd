@@ -69,19 +69,11 @@ fn emit(action: TrayAction) {
 }
 
 fn make_icon() -> tray_icon::Icon {
-    let size = 32u32;
-    let mut rgba = Vec::with_capacity((size * size * 4) as usize);
-    let center = size / 2;
-    for y in 0..size {
-        for x in 0..size {
-            let dx = x as i32 - center as i32;
-            let dy = y as i32 - center as i32;
-            if dx * dx + dy * dy <= 13 * 13 {
-                rgba.extend_from_slice(&[64, 158, 255, 255]);
-            } else {
-                rgba.extend_from_slice(&[0, 0, 0, 0]);
-            }
-        }
-    }
-    tray_icon::Icon::from_rgba(rgba, size, size).expect("valid tray icon")
+    static PNG: &[u8] = include_bytes!("../../../assets/logo/xn-monitor-32.png");
+    let decoder = png::Decoder::new(std::io::Cursor::new(PNG));
+    let mut reader = decoder.read_info().expect("valid tray icon");
+    let mut rgba = vec![0; reader.output_buffer_size().expect("tray icon buffer")];
+    let info = reader.next_frame(&mut rgba).expect("decode tray icon");
+    tray_icon::Icon::from_rgba(rgba[..info.buffer_size()].to_vec(), info.width, info.height)
+        .expect("valid tray icon")
 }

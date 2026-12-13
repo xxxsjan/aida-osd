@@ -2,7 +2,6 @@ use std::time::Instant;
 
 use crate::cpu::CpuCollector;
 use crate::error::Result;
-use crate::gpu::GpuCollector;
 use crate::memory::MemoryCollector;
 use crate::net::{AdapterSelection, NetCollector};
 use crate::temp::{HardwareSource, LibreHardwareMonitorSource, NullHardwareSource};
@@ -12,7 +11,6 @@ pub struct Collector {
     pub net: NetCollector,
     pub cpu: CpuCollector,
     pub memory: MemoryCollector,
-    pub gpu: GpuCollector,
     pub hardware: Box<dyn HardwareSource>,
 }
 
@@ -22,7 +20,6 @@ impl Collector {
             net: NetCollector::new(selection),
             cpu: CpuCollector::new(),
             memory: MemoryCollector::new(),
-            gpu: GpuCollector::new(),
             hardware: Box::new(LibreHardwareMonitorSource::new()),
         }
     }
@@ -50,7 +47,7 @@ impl Collector {
         cpu.efficiency_frequency_mhz = efficiency_mhz;
         let mut memory = self.memory.collect()?;
         memory.temperature = hardware.memory_temperature;
-        let mut gpu = self.gpu.collect().unwrap_or_default();
+        let mut gpu = xn_model::GpuSnapshot::default();
         gpu.name = hardware.gpu_name.clone();
         gpu.temperature = hardware.gpu_temperature;
         gpu.hotspot_temperature = hardware.gpu_hotspot_temperature;
