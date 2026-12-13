@@ -48,28 +48,13 @@ pub fn format_fan(value: Option<f32>) -> String {
 
 pub fn format_voltage(value: Option<f32>) -> String {
     value
-        .map(|volts| format!("{volts:.2}V"))
+        .map(|volts| format!("{volts:.3}V"))
         .unwrap_or_else(|| "--".into())
 }
 
-pub fn format_efficiency(usage: Option<f32>, frequency: Option<f32>) -> String {
-    match (usage, frequency) {
-        (Some(usage), Some(frequency)) => format!("E {usage:.0}% {frequency:.1}G"),
-        (Some(usage), None) => format!("E {usage:.0}%"),
-        (None, Some(frequency)) => format!("E {frequency:.1}G"),
-        (None, None) => "--".into(),
-    }
-}
-
-pub fn format_clock_short(value: Option<f32>) -> String {
+pub fn format_mhz(value: Option<f32>) -> String {
     value
-        .map(|mhz| {
-            if mhz >= 1000.0 {
-                format!("{:.1}G", mhz / 1000.0)
-            } else {
-                format!("{mhz:.0}M")
-            }
-        })
+        .map(|mhz| format!("{mhz:.0}MHz"))
         .unwrap_or_else(|| "--".into())
 }
 

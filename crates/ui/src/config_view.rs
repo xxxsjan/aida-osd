@@ -209,13 +209,6 @@ impl Render for ConfigView {
                 .flex_col()
                 .gap_3()
                 .w_full()
-                .child(Self::toggle_row(
-                    cx,
-                    "toggle-cpu-efficiency",
-                    "节能核心占用/频率（Efficient Core）",
-                    draft.show_cpu_efficiency,
-                    |draft| draft.show_cpu_efficiency = !draft.show_cpu_efficiency,
-                ))
                 .child(Self::two_columns(
                     Self::toggle_row(
                         cx,

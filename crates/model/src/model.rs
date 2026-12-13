@@ -23,8 +23,6 @@ pub struct NetworkSnapshot {
 pub struct CpuSnapshot {
     pub usage_percent: f32,
     pub frequency_ghz: Option<f32>,
-    pub e_core_usage_percent: Option<f32>,
-    pub e_core_frequency_ghz: Option<f32>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -39,6 +37,7 @@ pub struct MemorySnapshot {
 pub struct GpuSnapshot {
     pub name: Option<String>,
     pub usage_percent: Option<f32>,
+    pub d3d_usage_percent: Option<f32>,
     pub temperature: Option<f32>,
     pub hotspot_temperature: Option<f32>,
     pub core_frequency_mhz: Option<f32>,

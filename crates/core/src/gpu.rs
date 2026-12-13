@@ -31,20 +31,31 @@ impl GpuCollector {
             return Ok(snapshot);
         };
 
-        // 按实例名中 '_' 后的 GPU 名聚合，再取各 GPU 中的最大值
-        let mut per_gpu: HashMap<String, f64> = HashMap::new();
+        // 每个实例是某个进程、某个 GPU、某种引擎；先按 GPU 聚合，再区分 3D 与全部引擎
+        let mut per_gpu: HashMap<String, (f64, f64)> = HashMap::new();
         for item in values {
-            let gpu_name = item
-                .name
-                .rsplit_once('_')
-                .map(|(_, name)| name)
-                .unwrap_or(&item.name)
+            let Some((prefix, engine)) = item.name.split_once("_engtype_") else {
+                continue;
+            };
+            let gpu_key = prefix
+                .rsplit_once("_eng_")
+                .map(|(gpu, _)| gpu)
+                .unwrap_or(prefix)
                 .to_string();
-            *per_gpu.entry(gpu_name).or_insert(0.0) += item.value;
+            let entry = per_gpu.entry(gpu_key).or_insert((0.0, 0.0));
+            entry.0 += item.value;
+            if engine.eq_ignore_ascii_case("3d") {
+                entry.1 += item.value;
+            }
         }
 
-        let max = per_gpu.values().copied().fold(0.0f64, f64::max);
-        snapshot.usage_percent = Some((max.round() as f32).clamp(0.0, 100.0));
+        let total = per_gpu
+            .values()
+            .map(|(total, _)| *total)
+            .fold(0.0f64, f64::max);
+        let d3d = per_gpu.values().map(|(_, d3d)| *d3d).fold(0.0f64, f64::max);
+        snapshot.usage_percent = Some((total.round() as f32).clamp(0.0, 100.0));
+        snapshot.d3d_usage_percent = Some((d3d.round() as f32).clamp(0.0, 100.0));
         Ok(snapshot)
     }
 }

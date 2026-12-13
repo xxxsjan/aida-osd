@@ -13,7 +13,7 @@ use gpui_platform::application;
 use raw_window_handle::HasWindowHandle as _;
 use xn_core::{AdapterSelection, Collector};
 use xn_model::{DisplayConfig, SystemSnapshot};
-use xn_platform::{TrayAction, set_topmost, tray};
+use xn_platform::{TrayAction, set_topmost, suppress_frame_paint, tray};
 use xn_ui::{ConfigView, MonitorView, OpenConfig};
 
 #[derive(Default)]
@@ -44,6 +44,7 @@ fn main() {
             let handle = opening.await?;
             handle.update(cx, |_, window, _| {
                 if let Ok(handle) = window.window_handle() {
+                    suppress_frame_paint(handle.as_raw());
                     set_topmost(handle.as_raw());
                 }
             })?;

@@ -14,8 +14,6 @@ pub struct DisplayConfig {
     #[serde(default)]
     pub show_cpu_frequency: bool,
     #[serde(default)]
-    pub show_cpu_efficiency: bool,
-    #[serde(default)]
     pub show_cpu_power: bool,
     #[serde(default)]
     pub show_cpu_fan: bool,
@@ -53,7 +51,6 @@ impl Default for DisplayConfig {
             show_gpu_temp: true,
             show_board_temp: false,
             show_cpu_frequency: false,
-            show_cpu_efficiency: false,
             show_cpu_power: false,
             show_cpu_fan: false,
             show_cpu_voltage: false,

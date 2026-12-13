@@ -2,26 +2,17 @@ use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::Power::{
     CallNtPowerInformation, PROCESSOR_POWER_INFORMATION, ProcessorInformation,
 };
-use windows::Win32::System::SystemInformation::{
-    GetLogicalProcessorInformationEx, GetSystemInfo, RelationProcessorCore, SYSTEM_INFO,
-    SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
-};
+use windows::Win32::System::SystemInformation::{GetSystemInfo, SYSTEM_INFO};
 use windows::Win32::System::Threading::GetSystemTimes;
 
 use crate::error::{CollectorError, Result};
 use crate::pdh::PdhQuery;
 use xn_model::CpuSnapshot;
 
-struct EfficiencyCore {
-    processor_number: u32,
-    usage_query: Option<PdhQuery>,
-}
-
 pub struct CpuCollector {
     usage_query: Option<PdhQuery>,
     freq_query: Option<PdhQuery>,
     max_freq_ghz: f32,
-    efficiency_cores: Vec<EfficiencyCore>,
     prev_idle: u64,
     prev_kernel: u64,
     prev_user: u64,
@@ -41,13 +32,11 @@ impl CpuCollector {
         let freq_query =
             PdhQuery::new(r"\Processor Information(_Total)\% Processor Performance").ok();
         let max_freq_ghz = Self::query_max_frequency().unwrap_or(0.0);
-        let efficiency_cores = Self::query_efficiency_cores();
 
         Self {
             usage_query,
             freq_query,
             max_freq_ghz,
-            efficiency_cores,
             prev_idle: 0,
             prev_kernel: 0,
             prev_user: 0,
@@ -71,59 +60,10 @@ impl CpuCollector {
                 .map(|v| (v / 100.0 * self.max_freq_ghz as f64) as f32)
         });
 
-        let e_core_usage_percent = self.efficiency_usage();
-        let e_core_frequency_ghz = self.efficiency_frequency();
-
         Ok(CpuSnapshot {
             usage_percent,
             frequency_ghz,
-            e_core_usage_percent,
-            e_core_frequency_ghz,
         })
-    }
-
-    fn efficiency_usage(&mut self) -> Option<f32> {
-        if self.efficiency_cores.is_empty() {
-            return None;
-        }
-
-        let mut total = 0.0;
-        let mut count = 0;
-        for core in &mut self.efficiency_cores {
-            if let Some(query) = core.usage_query.as_mut()
-                && let Ok(value) = query.value()
-            {
-                total += value.clamp(0.0, 100.0) as f32;
-                count += 1;
-            }
-        }
-
-        (count > 0).then_some(total / count as f32)
-    }
-
-    fn efficiency_frequency(&self) -> Option<f32> {
-        if self.efficiency_cores.is_empty() {
-            return None;
-        }
-
-        let processors = processor_power_information().ok()?;
-        let mut total = 0.0;
-        let mut count = 0;
-        for info in processors {
-            if info.CurrentMhz == 0 {
-                continue;
-            }
-            if self
-                .efficiency_cores
-                .iter()
-                .any(|core| core.processor_number == info.Number)
-            {
-                total += info.CurrentMhz as f32;
-                count += 1;
-            }
-        }
-
-        (count > 0).then_some(total / count as f32 / 1000.0)
     }
 
     fn usage_from_system_times(&mut self) -> f32 {
@@ -160,41 +100,6 @@ impl CpuCollector {
         let max_mhz = processors.iter().map(|info| info.MaxMhz).max().unwrap_or(0);
         Ok(max_mhz as f32 / 1000.0)
     }
-
-    fn query_efficiency_cores() -> Vec<EfficiencyCore> {
-        let cores = processor_core_efficiency();
-        let Some(min_class) = cores.iter().map(|(class, _, _)| *class).min() else {
-            return Vec::new();
-        };
-        let max_class = cores
-            .iter()
-            .map(|(class, _, _)| *class)
-            .max()
-            .unwrap_or(min_class);
-        if min_class == max_class {
-            return Vec::new();
-        }
-
-        cores
-            .into_iter()
-            .filter(|(class, _, _)| *class == min_class)
-            .map(|(_, group, index)| {
-                let usage_query = PdhQuery::new(&format!(
-                    r"\Processor Information({group},{index})\% Processor Utility"
-                ))
-                .or_else(|_| {
-                    PdhQuery::new(&format!(
-                        r"\Processor Information({group},{index})\% Processor Time"
-                    ))
-                })
-                .ok();
-                EfficiencyCore {
-                    processor_number: group as u32 * 64 + index,
-                    usage_query,
-                }
-            })
-            .collect()
-    }
 }
 
 fn processor_power_information() -> Result<Vec<PROCESSOR_POWER_INFORMATION>> {
@@ -223,56 +128,6 @@ fn processor_power_information() -> Result<Vec<PROCESSOR_POWER_INFORMATION>> {
         }
 
         Ok(processors)
-    }
-}
-
-fn processor_core_efficiency() -> Vec<(u8, u16, u32)> {
-    unsafe {
-        let mut length = 0u32;
-        let _ = GetLogicalProcessorInformationEx(RelationProcessorCore, None, &mut length);
-        if length == 0 {
-            return Vec::new();
-        }
-
-        let word_size = std::mem::size_of::<usize>();
-        let mut buffer = vec![0usize; (length as usize).div_ceil(word_size)];
-        let status = GetLogicalProcessorInformationEx(
-            RelationProcessorCore,
-            Some(buffer.as_mut_ptr() as *mut SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX),
-            &mut length,
-        );
-        if status.is_err() {
-            return Vec::new();
-        }
-
-        let bytes = buffer.as_ptr() as *const u8;
-        let mut offset = 0usize;
-        let mut cores = Vec::new();
-        while offset + 8 <= length as usize {
-            let entry = &*(bytes.add(offset) as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX);
-            let size = entry.Size as usize;
-            if size == 0 || offset + size > length as usize {
-                break;
-            }
-
-            if entry.Relationship == RelationProcessorCore {
-                let processor = entry.Anonymous.Processor;
-                let efficiency_class = processor.EfficiencyClass;
-                let group_count = (processor.GroupCount as usize).min(64);
-                let masks = std::slice::from_raw_parts(processor.GroupMask.as_ptr(), group_count);
-                for affinity in masks {
-                    for bit in 0..64u32 {
-                        if affinity.Mask & (1usize << bit) != 0 {
-                            cores.push((efficiency_class, affinity.Group, bit));
-                        }
-                    }
-                }
-            }
-
-            offset += size;
-        }
-
-        cores
     }
 }
 
