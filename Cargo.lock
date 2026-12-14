@@ -87,6 +87,73 @@ dependencies = [
 ]
 
 [[package]]
+name = "aida-core"
+version = "0.2.0"
+dependencies = [
+ "aida-model",
+ "thiserror 2.0.21",
+ "windows 0.58.0",
+]
+
+[[package]]
+name = "aida-hot"
+version = "0.2.0"
+dependencies = [
+ "aida-model",
+]
+
+[[package]]
+name = "aida-model"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "aida-osd"
+version = "0.2.0"
+dependencies = [
+ "aida-core",
+ "aida-model",
+ "aida-platform",
+ "aida-ui",
+ "anyhow",
+ "crossbeam-channel",
+ "gpui-pre",
+ "gpui-pre-platform",
+ "notify 9.0.0",
+ "notify-debouncer-mini",
+ "raw-window-handle",
+ "winres",
+]
+
+[[package]]
+name = "aida-platform"
+version = "0.2.0"
+dependencies = [
+ "crossbeam-channel",
+ "muda",
+ "png",
+ "raw-window-handle",
+ "tray-icon",
+ "windows 0.58.0",
+]
+
+[[package]]
+name = "aida-ui"
+version = "0.2.0"
+dependencies = [
+ "aida-hot",
+ "aida-model",
+ "aida-platform",
+ "crossbeam-channel",
+ "gpui-pre",
+ "hot-lib-reloader",
+ "raw-window-handle",
+]
+
+[[package]]
 name = "aligned"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6674,73 +6741,6 @@ name = "xmlwriter"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
-
-[[package]]
-name = "xn-core"
-version = "0.2.0"
-dependencies = [
- "thiserror 2.0.21",
- "windows 0.58.0",
- "xn-model",
-]
-
-[[package]]
-name = "xn-hot"
-version = "0.2.0"
-dependencies = [
- "xn-model",
-]
-
-[[package]]
-name = "xn-model"
-version = "0.2.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "xn-monitor"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "crossbeam-channel",
- "gpui-pre",
- "gpui-pre-platform",
- "notify 9.0.0",
- "notify-debouncer-mini",
- "raw-window-handle",
- "winres",
- "xn-core",
- "xn-model",
- "xn-platform",
- "xn-ui",
-]
-
-[[package]]
-name = "xn-platform"
-version = "0.2.0"
-dependencies = [
- "crossbeam-channel",
- "muda",
- "png",
- "raw-window-handle",
- "tray-icon",
- "windows 0.58.0",
-]
-
-[[package]]
-name = "xn-ui"
-version = "0.2.0"
-dependencies = [
- "crossbeam-channel",
- "gpui-pre",
- "hot-lib-reloader",
- "raw-window-handle",
- "xn-hot",
- "xn-model",
- "xn-platform",
-]
 
 [[package]]
 name = "xxhash-rust"

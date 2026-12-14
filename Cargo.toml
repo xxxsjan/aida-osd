@@ -15,11 +15,11 @@ version = "0.2.0"
 edition = "2024"
 
 [workspace.dependencies]
-xn-model = { path = "crates/model" }
-xn-core = { path = "crates/core" }
-xn-hot = { path = "crates/hot" }
-xn-platform = { path = "crates/platform" }
-xn-ui = { path = "crates/ui" }
+aida-model = { path = "crates/model" }
+aida-core = { path = "crates/core" }
+aida-hot = { path = "crates/hot" }
+aida-platform = { path = "crates/platform" }
+aida-ui = { path = "crates/ui" }
 gpui = { package = "gpui-pre", version = "=0.3.16" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16" }
 windows = { version = "0.58", features = [

@@ -1,5 +1,5 @@
+use aida_model::colors;
 use gpui::rgb;
-use xn_model::colors;
 
 pub fn window() -> gpui::Rgba {
     rgb(colors::WINDOW)

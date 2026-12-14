@@ -1,7 +1,7 @@
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
 use crate::error::{CollectorError, Result};
-use xn_model::MemorySnapshot;
+use aida_model::MemorySnapshot;
 
 pub struct MemoryCollector;
 

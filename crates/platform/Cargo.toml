@@ -1,5 +1,5 @@
 [package]
-name = "xn-platform"
+name = "aida-platform"
 version.workspace = true
 edition.workspace = true
 

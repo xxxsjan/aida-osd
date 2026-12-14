@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
-title xn-monitor
+title aida-osd
 
 set "MODE=run"
 if /i "%~1"=="dev" set "MODE=dev"
@@ -28,17 +28,17 @@ if errorlevel 1 (
 
 echo.
 if /i "%MODE%"=="dev" (
-    echo Starting xn-monitor development watcher...
+    echo Starting aida-osd development watcher...
     powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\dev.ps1"
 ) else (
-    echo Starting xn-monitor GUI...
+    echo Starting aida-osd GUI...
     powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\launch.ps1"
 )
 
 set "EXITCODE=%errorlevel%"
 if not "%EXITCODE%"=="0" (
     echo.
-    echo [ERROR] xn-monitor exited with code %EXITCODE%.
+    echo [ERROR] aida-osd exited with code %EXITCODE%.
     pause
 )
 exit /b %EXITCODE%

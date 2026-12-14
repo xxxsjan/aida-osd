@@ -1,12 +1,12 @@
 [package]
-name = "xn-ui"
+name = "aida-ui"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-xn-model.workspace = true
-xn-hot.workspace = true
-xn-platform.workspace = true
+aida-model.workspace = true
+aida-hot.workspace = true
+aida-platform.workspace = true
 gpui.workspace = true
 crossbeam-channel.workspace = true
 raw-window-handle.workspace = true

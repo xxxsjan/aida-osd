@@ -1,20 +1,35 @@
 pub fn format_speed_short(bytes_per_sec: u64) -> String {
-    let megabytes = bytes_per_sec as f64 / 1024.0 / 1024.0;
-    if bytes_per_sec >= 1024 * 1024 {
+    let kilobytes = bytes_per_sec as f64 / 1024.0;
+    if kilobytes >= 1024.0 * 1024.0 {
+        format!("{:.1}G", (kilobytes / 1024.0 / 1024.0 * 10.0).floor() / 10.0)
+    } else if kilobytes >= 1024.0 {
+        let megabytes = kilobytes / 1024.0;
         if megabytes >= 100.0 {
-            format!("{megabytes:.0}M")
+            format!("{}M", megabytes.floor() as u64)
         } else {
-            format!("{megabytes:.1}M")
+            format!("{:.1}M", (megabytes * 10.0).floor() / 10.0)
         }
-    } else if bytes_per_sec >= 1024 {
-        let kilobytes = bytes_per_sec as f64 / 1024.0;
-        if kilobytes >= 100.0 {
-            format!("{kilobytes:.0}K")
-        } else {
-            format!("{kilobytes:.1}K")
-        }
+    } else if kilobytes >= 100.0 {
+        format!("{}K", kilobytes.floor() as u64)
     } else {
-        format!("{bytes_per_sec}B")
+        format!("{:.1}K", (kilobytes * 10.0).floor() / 10.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_speed_short;
+
+    #[test]
+    fn keeps_short_units_and_one_decimal() {
+        assert_eq!(format_speed_short(0), "0.0K");
+        assert_eq!(format_speed_short(512), "0.5K");
+        assert_eq!(format_speed_short(1024 * 25 + 512), "25.5K");
+        assert_eq!(format_speed_short(1024 * 100), "100K");
+        assert_eq!(format_speed_short(1024 * 1023), "1023K");
+        assert_eq!(format_speed_short(1024 * 1024), "1.0M");
+        assert_eq!(format_speed_short(1024 * 1024 * 12 + 512 * 1024), "12.5M");
+        assert_eq!(format_speed_short(1024 * 1024 * 1024), "1.0G");
     }
 }
 

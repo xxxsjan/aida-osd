@@ -4,7 +4,7 @@ use windows::Win32::NetworkManagement::IpHelper::{GetIfTable, MIB_IFROW, MIB_IFT
 
 use crate::adapter::{AdapterInfo, enumerate_adapters};
 use crate::error::{CollectorError, Result};
-use xn_model::NetworkSnapshot;
+use aida_model::NetworkSnapshot;
 
 const ERROR_SUCCESS: u32 = 0;
 const IF_OPER_STATUS_OPERATIONAL: i32 = 5;

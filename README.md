@@ -1,4 +1,4 @@
-# xn-monitor
+# aida-osd
 
 一个面向 Windows 的轻量桌面实时监控工具，以原生悬浮窗和系统托盘常驻运行。监控数据包括网速、CPU、内存、GPU、主板传感器以及 AIDA64 共享内存传感器，并支持按需配置悬浮窗展示项。
 
@@ -16,7 +16,7 @@
 ## 项目结构
 
 ```text
-xn-monitor/
+aida-osd/
 ├── crates/
 │   ├── app/       应用入口、采集线程与窗口编排
 │   ├── core/      Windows 数据采集和硬件传感器桥接
@@ -77,7 +77,7 @@ npm start
 也可以直接通过 Cargo 启动：
 
 ```powershell
-cargo run -p xn-monitor
+cargo run -p aida-osd
 ```
 
 首次运行且没有配置文件时，程序会自动打开配置窗口。此后会直接显示悬浮窗；右键悬浮窗或托盘左键也可以重新打开设置。
@@ -114,7 +114,7 @@ npm run build:release
 配置文件位于：
 
 ```text
-%APPDATA%\xn-monitor\config.json
+%APPDATA%\aida-osd\config.json
 ```
 
 支持在配置窗口中勾选指标，也可以直接编辑该 JSON 文件。监控到配置变更后会自动重新加载，无需重启程序。
@@ -156,7 +156,7 @@ gsudo node start.js dev
 cd native
 build.bat
 cd ..
-cargo build -p xn-monitor
+cargo build -p aida-osd
 ```
 
 构建成功后，启动脚本会把更新后的 DLL 同步到目标运行目录。

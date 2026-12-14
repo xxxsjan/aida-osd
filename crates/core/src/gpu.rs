@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::error::Result;
 use crate::pdh::PdhQuery;
-use xn_model::GpuSnapshot;
+use aida_model::GpuSnapshot;
 
 pub struct GpuCollector {
     query: Option<PdhQuery>,

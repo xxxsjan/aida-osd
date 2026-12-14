@@ -2,8 +2,8 @@ use gpui::{
     App, ClickEvent, Context, Entity, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
 };
-use xn_hot::{builtin_keys_for_group, builtin_label};
-use xn_model::{AidaSensor, DisplayConfig, MetricEntry, PanelId};
+use aida_hot::{builtin_keys_for_group, builtin_label};
+use aida_model::{AidaSensor, DisplayConfig, MetricEntry, PanelId};
 
 use crate::theme;
 

@@ -5,6 +5,10 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use aida_core::{AdapterSelection, Collector};
+use aida_model::{AidaSensor, DisplayConfig, SystemSnapshot};
+use aida_platform::{TrayAction, set_topmost, suppress_frame_paint, tray};
+use aida_ui::{ConfigView, MonitorView, OpenConfig};
 use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
 use gpui::{
     AnyWindowHandle, App, AppContext, Bounds, Entity, TaskExt, TitlebarOptions,
@@ -14,10 +18,6 @@ use gpui_platform::application;
 use notify_debouncer_mini::notify::RecursiveMode;
 use notify_debouncer_mini::{DebounceEventResult, DebouncedEventBatch, new_debouncer};
 use raw_window_handle::HasWindowHandle as _;
-use xn_core::{AdapterSelection, Collector};
-use xn_model::{AidaSensor, DisplayConfig, SystemSnapshot};
-use xn_platform::{TrayAction, set_topmost, suppress_frame_paint, tray};
-use xn_ui::{ConfigView, MonitorView, OpenConfig};
 
 #[derive(Default)]
 struct WindowRegistry {
@@ -28,8 +28,8 @@ fn main() {
     application().run(|cx: &mut App| {
         tray::init();
 
-        let first_run = !DisplayConfig::path().exists();
         let config = cx.new(|_| DisplayConfig::load());
+        let first_run = !DisplayConfig::path().exists();
         let sensors = cx.new(|_| Vec::<AidaSensor>::new());
         let windows = cx.new(|_| WindowRegistry::default());
         let open_config = make_open_config(config.clone(), sensors.clone(), windows);
@@ -228,7 +228,7 @@ fn monitor_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
-            title: Some("xn-monitor".into()),
+            title: Some("aida-osd".into()),
             appears_transparent: true,
             ..Default::default()
         }),

@@ -8,7 +8,7 @@ use gpui::{
     Styled, Task, Window, div, prelude::*, px, rgb, size,
 };
 use raw_window_handle::HasWindowHandle as _;
-use xn_model::{AidaSensor, DisplayConfig, PanelTarget, SystemSnapshot, colors};
+use aida_model::{AidaSensor, DisplayConfig, PanelId, PanelTarget, SystemSnapshot, colors};
 
 use crate::bar_spec::build_spec;
 use crate::theme;
@@ -134,7 +134,7 @@ impl MonitorView {
             return;
         };
         let raw = handle.as_raw();
-        let Some(current) = xn_platform::client_origin(raw) else {
+        let Some(current) = aida_platform::client_origin(raw) else {
             return;
         };
         let scale = window.scale_factor();
@@ -159,16 +159,36 @@ impl MonitorView {
             (target_y * scale).round() as i32,
         );
 
-        if xn_platform::move_window_by(raw, target.0 - current.0, target.1 - current.1) {
+        if aida_platform::move_window_by(raw, target.0 - current.0, target.1 - current.1) {
             self.anchor = BarAnchor::Anchored { origin: target };
         }
     }
 
     fn toggle_panel(&mut self, target: PanelTarget, cx: &mut Context<Self>) {
-        if !self.open_panels.remove(&target) {
-            self.open_panels.insert(target);
+        if self.open_panels.remove(&target) {
+            cx.notify();
+            return;
         }
+        // 下拉数据只认 AIDA64，取不到数据时点击不响应
+        if !self.panel_has_data(target) {
+            return;
+        }
+        self.open_panels.insert(target);
         cx.notify();
+    }
+
+    /// 下拉面板是否有可展示的 AIDA64 数据
+    fn panel_has_data(&self, target: PanelTarget) -> bool {
+        let Some(cpu) = self.snapshot.as_ref().map(|snapshot| &snapshot.cpu) else {
+            return false;
+        };
+        match target {
+            PanelTarget::CpuTemperatures => {
+                !cpu.performance_temperatures.is_empty() || !cpu.efficiency_temperatures.is_empty()
+            }
+            PanelTarget::PerformanceFrequencies => !cpu.performance_frequencies_mhz.is_empty(),
+            PanelTarget::EfficiencyFrequencies => !cpu.efficiency_frequencies_mhz.is_empty(),
+        }
     }
 
     /// 按当前快照组装一个展开面板：宽度贴合数值，高度贴合行数。
@@ -311,7 +331,7 @@ impl MonitorView {
             .iter()
             .map(|value| {
                 if *value > 0.0 {
-                    (format!("{value:.0}"), xn_hot::temp_color(Some(*value), colors::TEMP))
+                    (format!("{value:.0}"), aida_hot::temp_color(Some(*value), colors::TEMP))
                 } else {
                     ("--".to_string(), colors::DIM)
                 }
@@ -341,6 +361,13 @@ impl Render for MonitorView {
 
         let label_size = px(12.0);
         let item_size = px(14.0);
+        // 网速（箭头 + 数值 + 单位）按 formatter 能产出的最长形态预留固定槽位，
+        // 这样数值位数变化只会影响槽内文字，不会改变窗口宽度
+        let speed_slot = ["↓", "↑"]
+            .into_iter()
+            .flat_map(|arrow| ["1023K", "1023M", "1023G"].map(|value| format!("{arrow} {value}")))
+            .map(|text| measure_line(window, &text, item_size))
+            .fold(0.0f32, f32::max);
 
         let mut metrics = div().h_full().flex().items_center().gap_3();
         let mut cursor = BAR_BORDER + BAR_PADDING_X;
@@ -359,11 +386,21 @@ impl Render for MonitorView {
                 if gi > 0 {
                     cursor += GROUP_GAP;
                 }
-                let mut content = div().h_full().flex().items_center().gap_2();
+                let mut content = div().h_full().flex().items_center();
+                let item_gap = if group.panel == PanelId::Network {
+                    4.0
+                } else {
+                    ITEM_GAP
+                };
+                content = if group.panel == PanelId::Network {
+                    content.gap_1()
+                } else {
+                    content.gap_2()
+                };
                 let mut parts = 0usize;
                 if !group.label.is_empty() {
                     if parts > 0 {
-                        cursor += ITEM_GAP;
+                        cursor += item_gap;
                     }
                     cursor += measure_line(window, &group.label, label_size);
                     parts += 1;
@@ -376,9 +413,9 @@ impl Render for MonitorView {
                 }
                 for (ii, item) in group.items.iter().enumerate() {
                     if parts > 0 {
-                        cursor += ITEM_GAP;
+                        cursor += item_gap;
                     }
-                    let width = measure_line(window, &item.text, item_size);
+                    let measured = measure_line(window, &item.text, item_size);
                     let target = group
                         .actions
                         .iter()
@@ -414,7 +451,37 @@ impl Render for MonitorView {
                                             .child(item.text.clone()),
                                     ),
                             );
-                            cursor += width + HIT_PADDING_X * 2.0;
+                            cursor += measured + HIT_PADDING_X * 2.0;
+                        }
+                        None if group.panel == PanelId::Network => {
+                            // 箭头固定在槽位左侧，数值+单位作为一体靠右，中间留空：
+                            // 数字位数变化只会占用中间空白，不改变整体宽度
+                            let (icon, value) = item
+                                .text
+                                .split_once(' ')
+                                .unwrap_or((item.text.as_str(), ""));
+                            content = content.child(
+                                div()
+                                    .w(px(speed_slot))
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .text_sm()
+                                            .text_color(rgb(item.color))
+                                            .whitespace_nowrap()
+                                            .child(icon.to_string()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_sm()
+                                            .text_color(rgb(item.color))
+                                            .whitespace_nowrap()
+                                            .child(value.to_string()),
+                                    ),
+                            );
+                            cursor += speed_slot;
                         }
                         None => {
                             content = content.child(
@@ -424,7 +491,7 @@ impl Render for MonitorView {
                                     .whitespace_nowrap()
                                     .child(item.text.clone()),
                             );
-                            cursor += width;
+                            cursor += measured;
                         }
                     }
                     parts += 1;
@@ -433,14 +500,15 @@ impl Render for MonitorView {
             }
         }
 
-        // 窗口宽度贴合长条内容：内容宽 + 左右 padding 16 + 边框 2 + 余量
+        // 窗口宽度贴合长条内容：内容宽 + 左右 padding 16 + 边框 2 + 余量；
+        // 取整到 1px，避免亚像素宽度在跟随居中时产生细微抖动
         let content_width = cursor - (BAR_BORDER + BAR_PADDING_X);
-        let bar_width = (content_width + 24.0).max(120.0);
+        let bar_width = (content_width + 24.0).max(120.0).ceil();
 
         let mut panel_elements: Vec<AnyElement> = Vec::new();
         let mut panel_bottom = 0.0f32;
         for (target, left) in triggers {
-            if !self.open_panels.contains(&target) {
+            if !self.open_panels.contains(&target) || !self.panel_has_data(target) {
                 continue;
             }
             let layout = self.panel_for(target, left, window);
@@ -477,7 +545,7 @@ impl Render for MonitorView {
                         MouseButton::Left,
                         cx.listener(|_, _, window, _| {
                             if let Ok(handle) = window.window_handle() {
-                                xn_platform::begin_window_drag(handle.as_raw());
+                                aida_platform::begin_window_drag(handle.as_raw());
                             }
                         }),
                     )

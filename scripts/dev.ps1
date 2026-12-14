@@ -37,8 +37,8 @@ if ([string]::IsNullOrWhiteSpace($TargetRoot)) {
 }
 
 $OutDir = Join-Path $TargetRoot "debug"
-$Exe = Join-Path $OutDir "xn-monitor.exe"
-$RunsRoot = Join-Path (Join-Path $TargetRoot "dev-runs") "xn-monitor"
+$Exe = Join-Path $OutDir "aida-osd.exe"
+$RunsRoot = Join-Path (Join-Path $TargetRoot "dev-runs") "aida-osd"
 $RuntimeDlls = @("ohm_bridge.dll", "LibreHardwareMonitorLib.dll")
 
 $WatchPaths = @()
@@ -84,8 +84,8 @@ function Get-Fingerprint {
 }
 
 function Build-App {
-    Write-Host "[build] cargo build -p xn-monitor"
-    & cargo build -p xn-monitor
+    Write-Host "[build] cargo build -p aida-osd"
+    & cargo build -p aida-osd
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[build] failed; keeping the current instance."
         return $false
@@ -137,7 +137,7 @@ function Start-App {
     $runDir = Join-Path $RunsRoot ("run-" + (Get-Date -Format "yyyyMMdd-HHmmss-fff"))
     New-Item -ItemType Directory -Path $runDir | Out-Null
 
-    $image = Join-Path $runDir "xn-monitor.exe"
+    $image = Join-Path $runDir "aida-osd.exe"
     Copy-Item -LiteralPath $Exe -Destination $image
     foreach ($dll in $RuntimeDlls) {
         $src = Join-Path $OutDir $dll

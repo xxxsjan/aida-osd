@@ -1,3 +1,5 @@
+use crate::config::PanelId;
+
 #[derive(Debug, Clone)]
 pub struct BarSpec {
     pub width: f32,
@@ -8,6 +10,7 @@ pub struct BarSpec {
 
 #[derive(Debug, Clone)]
 pub struct GroupSpec {
+    pub panel: PanelId,
     pub label: String,
     pub width: f32,
     pub justify_between: bool,

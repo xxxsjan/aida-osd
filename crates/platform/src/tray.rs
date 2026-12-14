@@ -45,7 +45,7 @@ pub fn init() {
 
     let icon = TrayIconBuilder::new()
         .with_icon(make_icon())
-        .with_tooltip("xn-monitor - 点击打开设置")
+        .with_tooltip("aida-osd - 点击打开设置")
         .with_menu(Box::new(menu))
         .build()
         .ok();
@@ -69,7 +69,7 @@ fn emit(action: TrayAction) {
 }
 
 fn make_icon() -> tray_icon::Icon {
-    static PNG: &[u8] = include_bytes!("../../../assets/logo/xn-monitor-32.png");
+    static PNG: &[u8] = include_bytes!("../../../assets/logo/aida-osd-32.png");
     let decoder = png::Decoder::new(std::io::Cursor::new(PNG));
     let mut reader = decoder.read_info().expect("valid tray icon");
     let mut rgba = vec![0; reader.output_buffer_size().expect("tray icon buffer")];

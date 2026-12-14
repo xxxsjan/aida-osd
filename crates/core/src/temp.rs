@@ -1,11 +1,11 @@
 use crate::error::{CollectorError, Result};
+use aida_model::{AidaSensor, HardwareSnapshot};
 use std::ffi::CStr;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Memory::{
     FILE_MAP_READ, MapViewOfFile, OpenFileMappingW, UnmapViewOfFile,
 };
 use windows::core::w;
-use xn_model::{AidaSensor, HardwareSnapshot};
 
 fn aida64_sensor_values() -> Vec<AidaSensor> {
     unsafe {

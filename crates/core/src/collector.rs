@@ -5,7 +5,7 @@ use crate::error::Result;
 use crate::memory::MemoryCollector;
 use crate::net::{AdapterSelection, NetCollector};
 use crate::temp::{HardwareSource, LibreHardwareMonitorSource, NullHardwareSource};
-use xn_model::SystemSnapshot;
+use aida_model::SystemSnapshot;
 
 pub struct Collector {
     pub net: NetCollector,
@@ -45,24 +45,21 @@ impl Collector {
             crate::cpu::split_core_frequencies(&hardware.cpu_core_clocks_mhz);
         cpu.performance_frequency_mhz = performance_mhz;
         cpu.efficiency_frequency_mhz = efficiency_mhz;
+        // 逐核频率下拉按本地采集（AIDA64 共享内存不提供核心频率）
         let (performance_frequencies, efficiency_frequencies) =
             crate::cpu::split_core_lists(&hardware.cpu_core_clocks_mhz);
         cpu.performance_frequencies_mhz = performance_frequencies;
         cpu.efficiency_frequencies_mhz = efficiency_frequencies;
-        // 逐核温度优先取 AIDA64（LibreHardwareMonitor 在部分平台拿不到核心温度）
-        let aida_core_temperatures = crate::temp::aida_core_temperatures(&hardware.aida_sensors);
-        let core_temperatures = if aida_core_temperatures.is_empty() {
-            hardware.cpu_core_temperatures.as_slice()
-        } else {
-            aida_core_temperatures.as_slice()
-        };
+        // 逐核温度下拉只取 AIDA64：AIDA64 没开启或没提供逐核温度时保持为空，
+        // 悬浮窗上的点击也就不展开面板
+        let core_temperatures = crate::temp::aida_core_temperatures(&hardware.aida_sensors);
         let (performance_temperatures, efficiency_temperatures) =
-            crate::cpu::split_core_lists(core_temperatures);
+            crate::cpu::split_core_lists(&core_temperatures);
         cpu.performance_temperatures = performance_temperatures;
         cpu.efficiency_temperatures = efficiency_temperatures;
         let mut memory = self.memory.collect()?;
         memory.temperature = hardware.memory_temperature;
-        let mut gpu = xn_model::GpuSnapshot::default();
+        let mut gpu = aida_model::GpuSnapshot::default();
         gpu.name = hardware.gpu_name.clone();
         gpu.temperature = hardware.gpu_temperature;
         gpu.hotspot_temperature = hardware.gpu_hotspot_temperature;

@@ -99,6 +99,7 @@ impl DisplayConfig {
     }
 
     pub fn load() -> Self {
+        migrate_legacy_config();
         let path = Self::path();
         match std::fs::read_to_string(&path) {
             Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
@@ -270,8 +271,31 @@ impl<'de> Deserialize<'de> for DisplayConfig {
 
 fn dirs_config_dir() -> PathBuf {
     if let Ok(appdata) = std::env::var("APPDATA") {
-        PathBuf::from(appdata).join("xn-monitor")
+        PathBuf::from(appdata).join("aida-osd")
     } else {
         PathBuf::from(".")
+    }
+}
+
+fn legacy_config_dir() -> Option<PathBuf> {
+    let appdata = std::env::var("APPDATA").ok()?;
+    Some(PathBuf::from(appdata).join("xn-monitor"))
+}
+
+/// 把旧目录的配置复制到新目录一次，保留用户已勾选的指标。
+fn migrate_legacy_config() {
+    let Some(legacy) = legacy_config_dir() else {
+        return;
+    };
+    let legacy_file = legacy.join("config.json");
+    let target = dirs_config_dir().join("config.json");
+    if !legacy_file.exists() || target.exists() {
+        return;
+    }
+    if let Some(parent) = target.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(text) = std::fs::read_to_string(&legacy_file) {
+        let _ = std::fs::write(&target, text);
     }
 }

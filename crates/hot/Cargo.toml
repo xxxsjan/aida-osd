@@ -1,5 +1,5 @@
 [package]
-name = "xn-hot"
+name = "aida-hot"
 version.workspace = true
 edition.workspace = true
 
@@ -7,4 +7,4 @@ edition.workspace = true
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
-xn-model.workspace = true
+aida-model.workspace = true

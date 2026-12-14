@@ -25,20 +25,20 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($metadataJson -join "`
     exit 1
 }
 $metadata = ($metadataJson -join "`n") | ConvertFrom-Json
-$exe = Join-Path ([string]$metadata.target_directory) "debug\xn-monitor.exe"
+$exe = Join-Path ([string]$metadata.target_directory) "debug\aida-osd.exe"
 $outputDir = Split-Path -Parent $exe
 
-# xn-monitor uses the windows subsystem, so it receives neither console Ctrl+C nor
+# aida-osd uses the windows subsystem, so it receives neither console Ctrl+C nor
 # the close event of this window. Put it in a kill-on-close job object: whenever the
 # launcher process goes away (Ctrl+C, force kill, window close), the kernel ends it.
-if (-not ("XnJob" -as [type])) {
+if (-not ("AidaJob" -as [type])) {
     Add-Type -TypeDefinition @"
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-public static class XnJob
+public static class AidaJob
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct JOBOBJECT_BASIC_LIMIT_INFORMATION
@@ -127,7 +127,7 @@ public static class XnJob
 
 function Get-RunningApp {
     param([string]$Path)
-    Get-Process -Name "xn-monitor" -ErrorAction SilentlyContinue | Where-Object {
+    Get-Process -Name "aida-osd" -ErrorAction SilentlyContinue | Where-Object {
         try {
             [string]::Equals($_.Path, $Path, [StringComparison]::OrdinalIgnoreCase)
         } catch {
@@ -180,12 +180,12 @@ foreach ($process in $running) {
 if ($running.Count -gt 0) {
     Start-Sleep -Milliseconds 500
     if (@(Get-RunningApp -Path $exe).Count -gt 0) {
-        Write-Host "[ERROR] xn-monitor is still running. Exit it from the tray or rerun as administrator."
+        Write-Host "[ERROR] aida-osd is still running. Exit it from the tray or rerun as administrator."
         exit 1
     }
 }
 
-& cargo build -p xn-monitor --features no-console
+& cargo build -p aida-osd --features no-console
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
@@ -214,7 +214,7 @@ try {
     }) | Out-Null
 
     try {
-        [XnJob]::Create()
+        [AidaJob]::Create()
     } catch {
         Write-Host "[WARN] cannot create job object: $($_.Exception.Message)"
     }
@@ -222,26 +222,26 @@ try {
     $script:App = Start-Process -FilePath $exe -WorkingDirectory $Root -PassThru
     Start-Sleep -Milliseconds 300
     if ($script:App.HasExited) {
-        Write-Host "[exit] xn-monitor exited immediately (code $($script:App.ExitCode))."
+        Write-Host "[exit] aida-osd exited immediately (code $($script:App.ExitCode))."
         $script:App = $null
         exit 1
     }
 
     try {
-        [XnJob]::Assign($script:App.Id)
+        [AidaJob]::Assign($script:App.Id)
     } catch {
-        Write-Host "[WARN] cannot bind xn-monitor to this window: $($_.Exception.Message)"
-        Write-Host "       Closing this window may leave xn-monitor running."
+        Write-Host "[WARN] cannot bind aida-osd to this window: $($_.Exception.Message)"
+        Write-Host "       Closing this window may leave aida-osd running."
     }
 
-    Write-Host "[run] xn-monitor started (PID $($script:App.Id)); Ctrl+C or close this window stops it."
+    Write-Host "[run] aida-osd started (PID $($script:App.Id)); Ctrl+C or close this window stops it."
 
     while (-not $script:Stop -and -not $script:App.HasExited) {
         Start-Sleep -Milliseconds 300
     }
 
     if ($script:App.HasExited) {
-        Write-Host "[exit] xn-monitor exited (code $($script:App.ExitCode))."
+        Write-Host "[exit] aida-osd exited (code $($script:App.ExitCode))."
     }
 } finally {
     [void](Stop-App)

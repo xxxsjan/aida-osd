@@ -10,7 +10,7 @@ use windows::Win32::System::Threading::GetSystemTimes;
 
 use crate::error::{CollectorError, Result};
 use crate::pdh::PdhQuery;
-use xn_model::CpuSnapshot;
+use aida_model::CpuSnapshot;
 
 pub struct CpuCollector {
     usage_query: Option<PdhQuery>,

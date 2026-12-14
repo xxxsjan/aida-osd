@@ -1,20 +1,20 @@
 [package]
-name = "xn-monitor"
+name = "aida-osd"
 version.workspace = true
 edition.workspace = true
 
 [[bin]]
-name = "xn-monitor"
+name = "aida-osd"
 path = "src/main.rs"
 
 [features]
 no-console = []
 
 [dependencies]
-xn-model.workspace = true
-xn-core.workspace = true
-xn-platform.workspace = true
-xn-ui.workspace = true
+aida-model.workspace = true
+aida-core.workspace = true
+aida-platform.workspace = true
+aida-ui.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 crossbeam-channel.workspace = true

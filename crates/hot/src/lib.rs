@@ -1,12 +1,12 @@
 mod format;
 
+use aida_model::{
+    AidaSensor, BarSpec, DisplayConfig, GroupSpec, ItemSpec, MetricEntry, PanelId, PanelTarget,
+    PlaceholderSpec, SystemSnapshot, colors,
+};
 use format::{
     format_fan, format_frequency_mhz, format_mhz, format_percent, format_power, format_speed_short,
     format_temperature, format_voltage, format_vram, vram_usage_percent,
-};
-use xn_model::{
-    AidaSensor, BarSpec, DisplayConfig, GroupSpec, ItemSpec, MetricEntry, PanelId, PanelTarget,
-    PlaceholderSpec, SystemSnapshot, colors,
 };
 
 const CHROME_WIDTH: f32 = 24.0;
@@ -332,7 +332,7 @@ pub fn build_spec(
 
 fn build_group(
     panel_id: PanelId,
-    panel_cfg: &xn_model::PanelConfig,
+    panel_cfg: &aida_model::PanelConfig,
     snapshot: &SystemSnapshot,
     sensors: &[AidaSensor],
 ) -> GroupSpec {
@@ -379,6 +379,7 @@ fn build_group(
     };
 
     GroupSpec {
+        panel: panel_id,
         label,
         width,
         justify_between: panel_id == PanelId::Network,

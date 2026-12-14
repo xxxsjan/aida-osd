@@ -12,19 +12,19 @@ const metadata = JSON.parse(
   }),
 );
 const releaseDir = path.join(metadata.target_directory, "release");
-const distDir = path.join(root, "dist", "xn-monitor");
+const distDir = path.join(root, "dist", "aida-osd");
 const distRoot = path.join(root, "dist");
-const zipPath = path.join(distRoot, "xn-monitor-portable.zip");
+const zipPath = path.join(distRoot, "aida-osd-portable.zip");
 
 fs.rmSync(distRoot, { recursive: true, force: true });
 fs.mkdirSync(distDir, { recursive: true });
 
 for (const file of [
-  "xn-monitor.exe",
+  "aida-osd.exe",
   "ohm_bridge.dll",
   "LibreHardwareMonitorLib.dll",
 ]) {
-  const source = file === "xn-monitor.exe"
+  const source = file === "aida-osd.exe"
     ? path.join(releaseDir, file)
     : path.join(root, file);
 

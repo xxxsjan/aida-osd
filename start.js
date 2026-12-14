@@ -1,4 +1,4 @@
-/* xn-monitor launcher — Node.js 入口
+/* aida-osd launcher — Node.js 入口
  * 用法:
  *   node start.js          // 运行模式：启动器常驻，Ctrl+C 或关闭窗口时一起退出
  *   node start.js dev      // 开发热重载模式
@@ -18,7 +18,7 @@ const scripts = {
 };
 
 if (!scripts[mode]) {
-    console.error(`[xn-monitor] 未知模式: ${mode}`);
+    console.error(`[aida-osd] 未知模式: ${mode}`);
     console.error("  用法: node start.js [run|dev]");
     process.exit(1);
 }
@@ -47,7 +47,7 @@ function resolveShell() {
 
 const shell = resolveShell();
 
-console.log(`[xn-monitor] 以 "${mode}" 模式启动 → ${ps1} (${shell})`);
+console.log(`[aida-osd] 以 "${mode}" 模式启动 → ${ps1} (${shell})`);
 
 const child = spawn(shell, args, {
     cwd: root,
@@ -63,7 +63,7 @@ function killChildTree() {
     try {
         spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
     } catch (err) {
-        console.error("[xn-monitor] 结束子进程失败:", err.message);
+        console.error("[aida-osd] 结束子进程失败:", err.message);
     }
 }
 
@@ -84,12 +84,12 @@ process.on("exit", killChildTree);
 
 child.on("exit", (code) => {
     if (code !== 0 && code !== null) {
-        console.error(`[xn-monitor] 退出码: ${code}`);
+        console.error(`[aida-osd] 退出码: ${code}`);
     }
     process.exit(code ?? 0);
 });
 
 child.on("error", (err) => {
-    console.error("[xn-monitor] 启动失败:", err.message);
+    console.error("[aida-osd] 启动失败:", err.message);
     process.exit(1);
 });

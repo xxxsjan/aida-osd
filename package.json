@@ -1,14 +1,14 @@
 {
-  "name": "xn-monitor",
+  "name": "aida-osd",
   "version": "0.1.0",
-  "description": "xn-monitor",
+  "description": "aida-osd",
   "private": true,
   "main": "start.js",
   "scripts": {
     "dev": "gsudo node start.js dev",
-    "build": "cargo build -p xn-monitor",
-    "build:release": "cargo build -p xn-monitor --release",
-    "package": "cargo build -p xn-monitor --release --features no-console && node scripts/package.js",
+    "build": "cargo build -p aida-osd",
+    "build:release": "cargo build -p aida-osd --release",
+    "package": "cargo build -p aida-osd --release --features no-console && node scripts/package.js",
     "check": "cargo check",
     "clean": "cargo clean"
   },
