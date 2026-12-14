@@ -1,11 +1,10 @@
 {
   "name": "xn-monitor",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "xn-monitor",
   "private": true,
   "main": "start.js",
   "scripts": {
-    "start": "node start.js",
     "dev": "gsudo node start.js dev",
     "build": "cargo build -p xn-monitor",
     "build:release": "cargo build -p xn-monitor --release",

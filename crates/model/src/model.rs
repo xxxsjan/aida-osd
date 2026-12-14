@@ -25,6 +25,14 @@ pub struct CpuSnapshot {
     pub frequency_ghz: Option<f32>,
     pub performance_frequency_mhz: Option<f32>,
     pub efficiency_frequency_mhz: Option<f32>,
+    /// 各性能核频率（MHz），按核心顺序排列
+    pub performance_frequencies_mhz: Vec<f32>,
+    /// 各能效核频率（MHz），按核心顺序排列
+    pub efficiency_frequencies_mhz: Vec<f32>,
+    /// 各性能核温度（°C），按核心顺序排列
+    pub performance_temperatures: Vec<f32>,
+    /// 各能效核温度（°C），按核心顺序排列
+    pub efficiency_temperatures: Vec<f32>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -78,4 +86,5 @@ pub struct HardwareSnapshot {
     pub gpu_vram_temperature: Option<f32>,
     pub memory_temperature: Option<f32>,
     pub cpu_core_clocks_mhz: Vec<f32>,
+    pub cpu_core_temperatures: Vec<f32>,
 }

@@ -45,6 +45,21 @@ impl Collector {
             crate::cpu::split_core_frequencies(&hardware.cpu_core_clocks_mhz);
         cpu.performance_frequency_mhz = performance_mhz;
         cpu.efficiency_frequency_mhz = efficiency_mhz;
+        let (performance_frequencies, efficiency_frequencies) =
+            crate::cpu::split_core_lists(&hardware.cpu_core_clocks_mhz);
+        cpu.performance_frequencies_mhz = performance_frequencies;
+        cpu.efficiency_frequencies_mhz = efficiency_frequencies;
+        // 逐核温度优先取 AIDA64（LibreHardwareMonitor 在部分平台拿不到核心温度）
+        let aida_core_temperatures = crate::temp::aida_core_temperatures(&hardware.aida_sensors);
+        let core_temperatures = if aida_core_temperatures.is_empty() {
+            hardware.cpu_core_temperatures.as_slice()
+        } else {
+            aida_core_temperatures.as_slice()
+        };
+        let (performance_temperatures, efficiency_temperatures) =
+            crate::cpu::split_core_lists(core_temperatures);
+        cpu.performance_temperatures = performance_temperatures;
+        cpu.efficiency_temperatures = efficiency_temperatures;
         let mut memory = self.memory.collect()?;
         memory.temperature = hardware.memory_temperature;
         let mut gpu = xn_model::GpuSnapshot::default();

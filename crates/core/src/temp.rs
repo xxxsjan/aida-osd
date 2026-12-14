@@ -98,9 +98,38 @@ fn parse_aida64_cpu_core_voltage(sensors: &[AidaSensor]) -> Option<f32> {
         .map(|sensor| sensor.value)
 }
 
+/// 从 AIDA64 传感器中取出逐核温度，按核心编号（CPU Core #n）升序排列。
+pub fn aida_core_temperatures(sensors: &[AidaSensor]) -> Vec<f32> {
+    let mut cores: Vec<(u32, f32)> = sensors
+        .iter()
+        .filter(|sensor| sensor.kind == "temp")
+        .filter_map(|sensor| aida_core_number(&sensor.label).map(|index| (index, sensor.value)))
+        .collect();
+    cores.sort_by_key(|(index, _)| *index);
+    cores.into_iter().map(|(_, value)| value).collect()
+}
+
+fn aida_core_number(label: &str) -> Option<u32> {
+    label.strip_prefix("CPU Core #")?.trim().parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{parse_aida64_cpu_core_voltage, parse_aida64_sensors};
+    use super::{aida_core_temperatures, parse_aida64_cpu_core_voltage, parse_aida64_sensors};
+
+    #[test]
+    fn collects_aida_core_temperatures_in_core_order() {
+        let data = concat!(
+            "<temp><id>2</id><label>CPU Core #2</label><value>63.0</value></temp>",
+            "<temp><id>1</id><label>CPU Core #1</label><value>61.0</value></temp>",
+            "<temp><id>0</id><label>CPU Package</label><value>70.0</value></temp>",
+            "<temp><id>3</id><label>GPU Core</label><value>50.0</value></temp>",
+        );
+        assert_eq!(
+            aida_core_temperatures(&parse_aida64_sensors(data)),
+            vec![61.0, 63.0]
+        );
+    }
 
     #[test]
     fn selects_cpu_core_not_cpu_vid() {
@@ -184,6 +213,7 @@ unsafe extern "C" {
     fn ohm_mainboard_temperature() -> f32;
     fn ohm_cpu_power() -> f32;
     fn ohm_cpu_core_clocks(buffer: *mut f32, capacity: i32) -> i32;
+    fn ohm_cpu_core_temperatures(buffer: *mut f32, capacity: i32) -> i32;
     fn ohm_cpu_fan_rpm() -> f32;
     fn ohm_gpu_name(buffer: *mut u16, capacity: i32) -> i32;
     fn ohm_gpu_hotspot_temperature() -> f32;
@@ -246,6 +276,16 @@ impl LibreHardwareMonitorSource {
         buffer
     }
 
+    fn core_temperatures() -> Vec<f32> {
+        let mut buffer = vec![0.0f32; 64];
+        let count = unsafe { ohm_cpu_core_temperatures(buffer.as_mut_ptr(), buffer.len() as i32) };
+        if count <= 0 {
+            return Vec::new();
+        }
+        buffer.truncate(count as usize);
+        buffer
+    }
+
     fn gpu_name() -> Option<String> {
         let mut buffer = vec![0u16; 128];
         let length = unsafe { ohm_gpu_name(buffer.as_mut_ptr(), buffer.len() as i32) };
@@ -287,6 +327,7 @@ impl HardwareSource for LibreHardwareMonitorSource {
                 cpu_power_watts: Self::valid(ohm_cpu_power()),
                 cpu_core_voltage_volts: cpu_core_voltage,
                 cpu_core_clocks_mhz: Self::core_clocks(),
+                cpu_core_temperatures: Self::core_temperatures(),
                 cpu_fan_rpm: Self::valid(ohm_cpu_fan_rpm()),
                 gpu_name: Self::gpu_name(),
                 gpu_hotspot_temperature: Self::valid(ohm_gpu_hotspot_temperature()),

@@ -12,6 +12,8 @@ pub struct GroupSpec {
     pub width: f32,
     pub justify_between: bool,
     pub items: Vec<ItemSpec>,
+    /// 可点击展开面板的指标：(items 下标, 面板目标)
+    pub actions: Vec<(usize, PanelTarget)>,
 }
 
 #[derive(Debug, Clone)]
@@ -24,4 +26,12 @@ pub struct ItemSpec {
 pub struct PlaceholderSpec {
     pub text: String,
     pub color: u32,
+}
+
+/// 点击长条指标后在下方展开的数据面板
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PanelTarget {
+    CpuTemperatures,
+    PerformanceFrequencies,
+    EfficiencyFrequencies,
 }

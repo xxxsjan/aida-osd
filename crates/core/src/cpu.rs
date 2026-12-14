@@ -66,8 +66,7 @@ impl CpuCollector {
         Ok(CpuSnapshot {
             usage_percent,
             frequency_ghz,
-            performance_frequency_mhz: None,
-            efficiency_frequency_mhz: None,
+            ..CpuSnapshot::default()
         })
     }
 
@@ -165,6 +164,29 @@ pub fn split_core_frequencies(clocks: &[f32]) -> (Option<f32>, Option<f32>) {
         (performance.1 > 0).then_some(performance.0 / performance.1 as f32),
         (efficiency.1 > 0).then_some(efficiency.0 / efficiency.1 as f32),
     )
+}
+
+/// 按性能核 / 能效核拆分逐核数据，返回 (性能核, 能效核) 两个列表。
+pub fn split_core_lists(values: &[f32]) -> (Vec<f32>, Vec<f32>) {
+    if values.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let classes = core_classes();
+    if classes.len() != values.len() {
+        // 数据源的核心数与系统枚举不一致时无法定位 P/E 边界，整列归入性能核避免丢数据
+        return (values.to_vec(), Vec::new());
+    }
+
+    let mut performance = Vec::new();
+    let mut efficiency = Vec::new();
+    for (value, is_efficiency) in values.iter().zip(classes) {
+        if *is_efficiency {
+            efficiency.push(*value);
+        } else {
+            performance.push(*value);
+        }
+    }
+    (performance, efficiency)
 }
 
 fn core_classes() -> &'static [bool] {

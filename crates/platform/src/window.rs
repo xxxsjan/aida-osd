@@ -3,9 +3,11 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, HRGN, RDW_FRAME, RDW_INVALIDATE, RedrawWindow,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowRect, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    GetCursorPos, GetWindowRect, HTCAPTION, HWND_TOPMOST, PostMessageW, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, WM_NCLBUTTONDOWN,
 };
 
 const WM_NCPAINT: u32 = 0x0085;
@@ -109,6 +111,30 @@ pub fn move_window_by(handle: RawWindowHandle, dx: i32, dy: i32) -> bool {
             0,
             0,
             SWP_NOSIZE | SWP_NOACTIVATE,
+        )
+        .is_ok()
+    }
+}
+
+/// 让系统接管一次窗口拖动（以标题栏方式移动），用于长条空白区域。
+pub fn begin_window_drag(handle: RawWindowHandle) -> bool {
+    let RawWindowHandle::Win32(Win32WindowHandle { hwnd, .. }) = handle else {
+        return false;
+    };
+    let hwnd = HWND(hwnd.get() as *mut core::ffi::c_void);
+
+    unsafe {
+        let mut cursor = POINT::default();
+        let _ = GetCursorPos(&mut cursor);
+        let x = (cursor.x & 0xFFFF) as isize;
+        let y = (cursor.y & 0xFFFF) as isize;
+
+        let _ = ReleaseCapture();
+        PostMessageW(
+            hwnd,
+            WM_NCLBUTTONDOWN,
+            WPARAM(HTCAPTION as usize),
+            LPARAM((y << 16) | x),
         )
         .is_ok()
     }

@@ -5,8 +5,8 @@ use format::{
     format_temperature, format_voltage, format_vram, vram_usage_percent,
 };
 use xn_model::{
-    AidaSensor, BarSpec, DisplayConfig, GroupSpec, ItemSpec, MetricEntry, PanelId, PlaceholderSpec,
-    SystemSnapshot, colors,
+    AidaSensor, BarSpec, DisplayConfig, GroupSpec, ItemSpec, MetricEntry, PanelId, PanelTarget,
+    PlaceholderSpec, SystemSnapshot, colors,
 };
 
 const CHROME_WIDTH: f32 = 24.0;
@@ -339,6 +339,7 @@ fn build_group(
     sensors: &[AidaSensor],
 ) -> GroupSpec {
     let mut items: Vec<ItemSpec> = Vec::new();
+    let mut actions: Vec<(usize, PanelTarget)> = Vec::new();
     let mut width: f32 = 34.0;
     let aida_group = panel_id.aida_group();
 
@@ -346,6 +347,9 @@ fn build_group(
         match entry {
             MetricEntry::Builtin { key } => {
                 if let Some(metric) = lookup_builtin(key) {
+                    if let Some(target) = panel_target(key) {
+                        actions.push((items.len(), target));
+                    }
                     items.push((metric.build)(snapshot));
                     width += metric.width;
                 }
@@ -381,6 +385,16 @@ fn build_group(
         width,
         justify_between: panel_id == PanelId::Network,
         items,
+        actions,
+    }
+}
+
+fn panel_target(key: &str) -> Option<PanelTarget> {
+    match key {
+        "cpu_temp" => Some(PanelTarget::CpuTemperatures),
+        "cpu_p_frequency" => Some(PanelTarget::PerformanceFrequencies),
+        "cpu_e_frequency" => Some(PanelTarget::EfficiencyFrequencies),
+        _ => None,
     }
 }
 
@@ -436,7 +450,7 @@ fn load_color(value: f32, base: u32) -> u32 {
     }
 }
 
-fn temp_color(value: Option<f32>, base: u32) -> u32 {
+pub fn temp_color(value: Option<f32>, base: u32) -> u32 {
     match value {
         None => colors::DIM,
         Some(t) if t >= 85.0 => colors::BOARD,
