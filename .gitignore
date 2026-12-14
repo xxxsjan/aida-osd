@@ -4,3 +4,5 @@
 *.exp
 *.obj
 native/*.pdb
+
+dist

@@ -9,6 +9,7 @@
     "dev": "gsudo node start.js dev",
     "build": "cargo build -p xn-monitor",
     "build:release": "cargo build -p xn-monitor --release",
+    "package": "cargo build -p xn-monitor --release --features no-console && node scripts/package.js",
     "check": "cargo check",
     "clean": "cargo clean"
   },
