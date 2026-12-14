@@ -270,7 +270,7 @@ impl MonitorView {
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(theme::muted())
+                                .text_color(rgb(colors::LABEL))
                                 .child(block.header),
                         ),
                 );
@@ -298,7 +298,7 @@ impl MonitorView {
             .flex()
             .flex_col()
             .rounded_xl()
-            .bg(theme::window().alpha(0.94))
+            .bg(rgb(colors::OVERLAY).alpha(0.94))
             .border_1()
             .border_color(rgb(0xffffff).alpha(0.18))
             .overflow_hidden()
@@ -311,7 +311,7 @@ impl MonitorView {
             .iter()
             .map(|value| {
                 if *value > 0.0 {
-                    (format!("{value:.0}"), xn_hot::temp_color(Some(*value), colors::CPU))
+                    (format!("{value:.0}"), xn_hot::temp_color(Some(*value), colors::TEMP))
                 } else {
                     ("--".to_string(), colors::DIM)
                 }
@@ -324,7 +324,7 @@ impl MonitorView {
             .iter()
             .map(|value| {
                 if *value > 0.0 {
-                    (format!("{value:.0}"), colors::CPU)
+                    (format!("{value:.0}"), colors::FREQUENCY)
                 } else {
                     ("--".to_string(), colors::DIM)
                 }
@@ -370,7 +370,7 @@ impl Render for MonitorView {
                     content = content.child(
                         div()
                             .text_xs()
-                            .text_color(theme::muted())
+                            .text_color(rgb(colors::LABEL))
                             .child(group.label.clone()),
                     );
                 }

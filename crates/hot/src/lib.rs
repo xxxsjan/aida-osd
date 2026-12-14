@@ -49,7 +49,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 36.0,
         build: |s| ItemSpec {
             text: format_percent(s.cpu.usage_percent),
-            color: load_color(s.cpu.usage_percent, colors::CPU),
+            color: colors::LOAD,
         },
     },
     BuiltinMetric {
@@ -59,7 +59,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 42.0,
         build: |s| ItemSpec {
             text: format_temperature(s.hardware.cpu_temperature),
-            color: temp_color(s.hardware.cpu_temperature, colors::CPU),
+            color: temp_color(s.hardware.cpu_temperature, colors::TEMP),
         },
     },
     BuiltinMetric {
@@ -69,7 +69,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 68.0,
         build: |s| ItemSpec {
             text: format_frequency_mhz(s.cpu.frequency_ghz),
-            color: option_color(s.cpu.frequency_ghz, colors::CPU),
+            color: option_color(s.cpu.frequency_ghz, colors::FREQUENCY),
         },
     },
     BuiltinMetric {
@@ -83,7 +83,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
                 text: value
                     .map(|mhz| format!("{mhz:.0}MHz"))
                     .unwrap_or_else(|| "--".into()),
-                color: option_color(value, colors::CPU),
+                color: option_color(value, colors::FREQUENCY),
             }
         },
     },
@@ -98,7 +98,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
                 text: value
                     .map(|mhz| format!("{mhz:.0}MHz"))
                     .unwrap_or_else(|| "--".into()),
-                color: option_color(value, colors::CPU),
+                color: option_color(value, colors::FREQUENCY),
             }
         },
     },
@@ -109,7 +109,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 34.0,
         build: |s| ItemSpec {
             text: format_power(s.hardware.cpu_power_watts),
-            color: option_color(s.hardware.cpu_power_watts, colors::CPU),
+            color: option_color(s.hardware.cpu_power_watts, colors::AUX),
         },
     },
     BuiltinMetric {
@@ -119,7 +119,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 70.0,
         build: |s| ItemSpec {
             text: format_fan(s.hardware.cpu_fan_rpm),
-            color: option_color(s.hardware.cpu_fan_rpm, colors::CPU),
+            color: option_color(s.hardware.cpu_fan_rpm, colors::AUX),
         },
     },
     BuiltinMetric {
@@ -129,7 +129,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 52.0,
         build: |s| ItemSpec {
             text: format_voltage(s.hardware.cpu_core_voltage_volts),
-            color: option_color(s.hardware.cpu_core_voltage_volts, colors::TEXT),
+            color: option_color(s.hardware.cpu_core_voltage_volts, colors::AUX),
         },
     },
     BuiltinMetric {
@@ -139,7 +139,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 36.0,
         build: |s| ItemSpec {
             text: format_percent(s.memory.usage_percent),
-            color: load_color(s.memory.usage_percent, colors::MEMORY),
+            color: colors::LOAD,
         },
     },
     BuiltinMetric {
@@ -149,7 +149,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 42.0,
         build: |s| ItemSpec {
             text: format_temperature(s.memory.temperature),
-            color: temp_color(s.memory.temperature, colors::MEMORY),
+            color: temp_color(s.memory.temperature, colors::TEMP),
         },
     },
     BuiltinMetric {
@@ -159,7 +159,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 42.0,
         build: |s| ItemSpec {
             text: format_temperature(s.gpu.temperature),
-            color: temp_color(s.gpu.temperature, colors::GPU),
+            color: temp_color(s.gpu.temperature, colors::TEMP),
         },
     },
     BuiltinMetric {
@@ -169,7 +169,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 72.0,
         build: |s| ItemSpec {
             text: labeled_temperature("热点", s.gpu.hotspot_temperature),
-            color: temp_color(s.gpu.hotspot_temperature, colors::GPU),
+            color: temp_color(s.gpu.hotspot_temperature, colors::TEMP),
         },
     },
     BuiltinMetric {
@@ -179,7 +179,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 68.0,
         build: |s| ItemSpec {
             text: format_mhz(s.gpu.core_frequency_mhz),
-            color: option_color(s.gpu.core_frequency_mhz, colors::GPU),
+            color: option_color(s.gpu.core_frequency_mhz, colors::FREQUENCY),
         },
     },
     BuiltinMetric {
@@ -189,7 +189,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 34.0,
         build: |s| ItemSpec {
             text: format_power(s.gpu.power_watts),
-            color: option_color(s.gpu.power_watts, colors::GPU),
+            color: option_color(s.gpu.power_watts, colors::AUX),
         },
     },
     BuiltinMetric {
@@ -199,7 +199,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 70.0,
         build: |s| ItemSpec {
             text: format_fan(s.gpu.fan_rpm),
-            color: option_color(s.gpu.fan_rpm, colors::GPU),
+            color: option_color(s.gpu.fan_rpm, colors::AUX),
         },
     },
     BuiltinMetric {
@@ -213,9 +213,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
                 text: usage
                     .map(|u| format!("{u:.0}%"))
                     .unwrap_or_else(|| "--".into()),
-                color: usage
-                    .map(|u| load_color(u, colors::GPU))
-                    .unwrap_or(colors::DIM),
+                color: usage.map(|_| colors::LOAD).unwrap_or(colors::DIM),
             }
         },
     },
@@ -226,7 +224,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 70.0,
         build: |s| ItemSpec {
             text: format_vram(s.gpu.vram_used_bytes, s.gpu.vram_total_bytes),
-            color: colors::GPU,
+            color: colors::AUX,
         },
     },
     BuiltinMetric {
@@ -236,7 +234,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 44.0,
         build: |s| ItemSpec {
             text: format_temperature(s.gpu.vram_temperature),
-            color: temp_color(s.gpu.vram_temperature, colors::GPU),
+            color: temp_color(s.gpu.vram_temperature, colors::TEMP),
         },
     },
     BuiltinMetric {
@@ -246,7 +244,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 64.0,
         build: |s| ItemSpec {
             text: format_mhz(s.gpu.memory_frequency_mhz),
-            color: option_color(s.gpu.memory_frequency_mhz, colors::GPU),
+            color: option_color(s.gpu.memory_frequency_mhz, colors::FREQUENCY),
         },
     },
     BuiltinMetric {
@@ -256,7 +254,7 @@ const BUILTIN_METRICS: &[BuiltinMetric] = &[
         width: 76.0,
         build: |s| ItemSpec {
             text: format_temperature(s.hardware.motherboard_temperature),
-            color: temp_color(s.hardware.motherboard_temperature, colors::TEXT),
+            color: temp_color(s.hardware.motherboard_temperature, colors::TEMP),
         },
     },
 ];
@@ -326,7 +324,7 @@ pub fn build_spec(
 
     BarSpec {
         width: bar_width,
-        background: colors::WINDOW,
+        background: colors::OVERLAY,
         groups,
         placeholder,
     }
@@ -360,7 +358,7 @@ fn build_group(
                         if sensor.group == group {
                             items.push(ItemSpec {
                                 text: aida_value(sensor),
-                                color: group_color(group),
+                                color: sensor_color(sensor),
                             });
                             width += text_width(&aida_value(sensor)) + ITEM_GAP;
                         }
@@ -398,12 +396,11 @@ fn panel_target(key: &str) -> Option<PanelTarget> {
     }
 }
 
-fn group_color(group: &str) -> u32 {
-    match group {
-        "CPU" => colors::CPU,
-        "GPU" => colors::GPU,
-        "内存" => colors::MEMORY,
-        _ => colors::TEXT,
+fn sensor_color(sensor: &AidaSensor) -> u32 {
+    match sensor.kind.as_str() {
+        "temp" => temp_color(Some(sensor.value), colors::TEMP),
+        "duty" => colors::LOAD,
+        _ => colors::AUX,
     }
 }
 
@@ -440,21 +437,11 @@ fn option_color<T>(value: Option<T>, base: u32) -> u32 {
     if value.is_some() { base } else { colors::DIM }
 }
 
-fn load_color(value: f32, base: u32) -> u32 {
-    if value >= 90.0 {
-        colors::BOARD
-    } else if value >= 70.0 {
-        colors::UPLOAD
-    } else {
-        base
-    }
-}
-
 pub fn temp_color(value: Option<f32>, base: u32) -> u32 {
     match value {
         None => colors::DIM,
-        Some(t) if t >= 85.0 => colors::BOARD,
-        Some(t) if t >= 72.0 => colors::UPLOAD,
+        Some(t) if t >= 85.0 => colors::TEMP_HOT,
+        Some(t) if t >= 72.0 => colors::TEMP_WARM,
         Some(_) => base,
     }
 }
