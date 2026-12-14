@@ -346,7 +346,8 @@ impl Render for ConfigView {
                             });
                             this.synced = next;
                         }))
-                        .child(Self::button(cx, "cancel-config", "取消", false, |_, window, _| window.remove_window()))),
+                        .child(Self::button(cx, "cancel-config", "取消", false, |_, window, _| window.remove_window()))
+                        .child(Self::button(cx, "quit-config", "退出应用", false, |_, _, cx| cx.quit()))),
             )
     }
 }
